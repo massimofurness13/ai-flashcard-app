@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
   try {
     const imageUrl = customPrompt
-      ? await generateAndUploadFromPrompt(auth.userId, customPrompt, tier)
+      ? await generateAndUploadFromPrompt(auth.userId, customPrompt, tier, front || back ? JSON.stringify({front, back}) : customPrompt)
       : await generateAndUploadImage(auth.userId, front || "", back || "", tier);
     return NextResponse.json({ imageUrl, tier });
   } catch (error) {

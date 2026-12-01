@@ -8,78 +8,67 @@ const BUCKET = "card-images";
 
 export type ImageTier = "quick" | "premium";
 
-/**
- * Send the generated image back to Haiku with vision and ask it to
- * verify the result actually matches what we asked for. Cheap insurance
- * against the most common FLUX failure modes (anatomy errors, wrong
- * sport equipment, hallucinated text). On a "no" answer we retry once
- * with a hint about what went wrong.
- *
- * Returns { valid: true } on:
- *   - Haiku saying YES
- *   - Haiku errors (don't block on validation infra failing)
- *   - Missing API key
- * Returns { valid: false, issue: string } when Haiku flags a real problem.
- */
-async function validateImage(
-  imageBytes: Buffer,
-  cardFront: string,
-  cardBack: string
-): Promise<{ valid: boolean; issue?: string }> {
+const reviewModel = () => process.env.IMAGE_REVIEW_MODEL || "claude-haiku-4-5-20251001";
+
+function reviewUnavailable() {
+  return new Error("Couldn’t verify the illustration. Please try again later.");
+}
+
+function imageReviewer() {
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return { valid: true };
+  if (!apiKey) throw reviewUnavailable();
+  return new Anthropic({ apiKey, timeout: 15000, maxRetries: 0 });
+}
 
-  const client = new Anthropic({ apiKey, timeout: 10000, maxRetries: 0 });
-
+async function describeScene(client: Anthropic, front: string, back: string) {
   try {
-    const preview = await sharp(imageBytes).resize(768, 768, { fit: "inside", withoutEnlargement: true }).jpeg().toBuffer();
-    const message = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 80,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/jpeg",
-                data: preview.toString("base64"),
-              },
-            },
-            {
-              type: "text",
-              text: `This image is meant to illustrate a flashcard.
-Front: "${cardFront}"
-Back: "${cardBack}"
-
-Check the action and the positions of the objects against the card. Flag a wrong meaning, obvious defects, or a caption giving away the answer. For a correction, describe what should be visible.
-
-Reply on a SINGLE LINE in one of these two formats:
-OK
-or
-BAD: <one short correction>`,
-            },
-          ],
-        },
-      ],
+    const response = await client.messages.create({
+      model: reviewModel(),
+      max_tokens: 150,
+      system: "Describe one simple scene a camera could capture to illustrate the meaning of this flashcard. For conversational expressions show the speakers, their gestures and the situation. Preserve concrete objects, actions and spatial relationships. Return only a visual description in English. No dialogue, quotations or printed words.",
+      messages: [{role: "user", content: JSON.stringify({front, back})}],
     });
-
-    const block = message.content.find((b) => b.type === "text");
-    if (!block || block.type !== "text") return { valid: true };
-
-    const reply = block.text.trim();
-    if (/^OK\b/i.test(reply)) return { valid: true };
-    if (/^BAD\b/i.test(reply)) {
-      const issue = reply.replace(/^BAD:?\s*/i, "").trim() || "unspecified";
-      return { valid: false, issue };
-    }
-    // Ambiguous reply — assume valid, don't block the user.
-    return { valid: true };
+    const description = response.content.find(block => block.type === "text")?.text.trim();
+    if (description && response.stop_reason !== "max_tokens") return description;
   } catch {
-    return { valid: true };
+    // Provider errors can contain private request details.
   }
+  throw reviewUnavailable();
+}
+
+async function validateImage(client: Anthropic, bytes: Buffer, meaning: string): Promise<string | null> {
+  const preview = await sharp(bytes).resize(768, 768, { fit: "inside", withoutEnlargement: true }).jpeg().toBuffer();
+  try {
+    const response = await client.messages.create({
+      model: reviewModel(),
+      max_tokens: 240,
+      tool_choice: { type: "tool", name: "inspect_illustration" },
+      tools: [{
+        name: "inspect_illustration",
+        description: "Inspect the actual pixels. A quote, worksheet, speech bubble or caption is a failure even if the words exactly match the intended meaning. A physical depiction of a conversation can illustrate speech without literal words.",
+        input_schema: {type: "object", properties: {
+          visible_scene_matches: {type: "boolean", description: "Do objects, actions and gestures visibly depict the intended meaning?"},
+          uses_caption: {type: "boolean", description: "Does the image give the answer in writing or primarily consist of printed text?"},
+          correction: {type: "string", description: "For a failure, describe a replacement physical scene without quoting the card."},
+        }, required: ["visible_scene_matches", "uses_caption", "correction"]},
+      }],
+      messages: [{role: "user", content: [
+        {type: "image", source: {type: "base64", media_type: "image/jpeg", data: preview.toString("base64")}},
+        {type: "text", text: meaning},
+      ]}],
+    });
+    const tool = response.content.find(block => block.type === "tool_use" && block.name === "inspect_illustration");
+    if (tool?.type === "tool_use") {
+      const verdict = tool.input as Record<string, unknown> | null;
+      if (verdict && typeof verdict.visible_scene_matches === "boolean" && typeof verdict.uses_caption === "boolean" && typeof verdict.correction === "string") {
+        if (verdict.visible_scene_matches && !verdict.uses_caption) return null;
+        return verdict.correction.trim() || "Illustrate the meaning using physical objects or body language.";
+      }
+    }
+  } catch {
+    // A timeout or unavailable reviewer must never approve a paid image.
+  }
+  throw reviewUnavailable();
 }
 
 async function generateViaFal(
@@ -147,18 +136,19 @@ export async function generateAndUploadImage(
   back: string,
   tier: ImageTier = "quick"
 ): Promise<string> {
-  // Use the answer or translation as the subject. Two printed versions of
-  // the phrase can make the model draw a vocabulary worksheet.
-  const subject = back.trim() || front.trim();
-  const prompt = `Show this in a single image without any writing: ${subject}`;
+  const client = imageReviewer();
+  const scene = await describeScene(client, front, back);
+  return generateCheckedScene(client, userId, scene, JSON.stringify({front, back}), tier);
+}
 
-  let nextPrompt = prompt;
+async function generateCheckedScene(client: Anthropic, userId: string, scene: string, meaning: string, tier: ImageTier) {
+  let description = scene;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const { bytes, ext } = await generateViaFal(nextPrompt, tier);
-      const review = await validateImage(bytes, front, back);
-      if (!review.valid) {
-        nextPrompt = `${prompt} ${review.issue}`;
+      const { bytes, ext } = await generateViaFal(`A single wordless illustration. ${description}`, tier);
+      const correction = await validateImage(client, bytes, meaning);
+      if (correction !== null) {
+        description = `${scene} ${correction}`;
         throw new InvalidGeneratedImageError("image does not match the card");
       }
       return await uploadBytes(userId, bytes, ext);
@@ -169,20 +159,11 @@ export async function generateAndUploadImage(
   throw new Error("Image generation failed");
 }
 
-/**
- * Direct prompt generation — for callers that already have a prompt
- * (e.g. custom user prompts). Defaults to Quick tier.
- */
 export async function generateAndUploadFromPrompt(
   userId: string,
   prompt: string,
-  tier: ImageTier = "quick"
+  tier: ImageTier = "quick",
+  meaning: string = prompt,
 ): Promise<string> {
-  let result;
-  try { result = await generateViaFal(prompt, tier); }
-  catch (error) {
-    if (!(error instanceof InvalidGeneratedImageError)) throw error;
-    result = await generateViaFal(prompt, tier);
-  }
-  return uploadBytes(userId, result.bytes, result.ext);
+  return generateCheckedScene(imageReviewer(), userId, prompt, meaning, tier);
 }

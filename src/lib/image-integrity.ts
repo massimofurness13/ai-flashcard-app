@@ -8,6 +8,49 @@ export class InvalidGeneratedImageError extends Error {
   }
 }
 
+// Catch a black-on-paper quote even if a vision reviewer reads the answer
+// and mistakes it for a picture. Restrict this to rows of small glyphs on
+// a nearly white neutral page so ordinary monochrome drawings still pass.
+async function looksLikeCaptionPage(bytes: Buffer): Promise<boolean> {
+  const size = 256;
+  const pixels = size * size;
+  const rgb = await sharp(bytes).resize(size, size, { fit: "fill" })
+    .flatten({ background: "white" }).toColourspace("srgb").raw().toBuffer();
+  let paper = 0, coloured = 0;
+  for (let i = 0; i < rgb.length; i += 3) {
+    const low = Math.min(rgb[i], rgb[i + 1], rgb[i + 2]);
+    const high = Math.max(rgb[i], rgb[i + 1], rgb[i + 2]);
+    if (low > 215) paper++;
+    if (high - low > 25) coloured++;
+  }
+  if (paper < pixels * 0.90 || coloured > pixels * 0.002) return false;
+
+  let columns = new Set<number>();
+  let height = 0, totalHeight = 0, glyphs = 0;
+  for (let y = 0; y <= size; y++) {
+    let rowHasInk = false;
+    for (let x = 0; y < size && x < size; x++) {
+      const i = 3 * (y * size + x);
+      if (Math.max(rgb[i], rgb[i + 1], rgb[i + 2]) < 110) {
+        rowHasInk = true;
+        columns.add(x);
+      }
+    }
+    if (rowHasInk) {
+      height++;
+    } else if (height) {
+      const groups = [...columns].filter(x => !columns.has(x - 1)).length;
+      const width = Math.max(...columns) - Math.min(...columns) + 1;
+      if (height < 4 || height > 30 || width < height * 4 || groups < 4) return false;
+      glyphs += groups;
+      totalHeight += height;
+      height = 0;
+      columns = new Set<number>();
+    }
+  }
+  return glyphs >= 9 && totalHeight <= size / 3;
+}
+
 /** Decode actual pixels, not just an HTTP status or file extension. No AI calls. */
 export async function checkedGeneratedImage(bytes: Buffer): Promise<{bytes: Buffer; ext: "png"}> {
   try {
@@ -33,6 +76,7 @@ export async function checkedGeneratedImage(bytes: Buffer): Promise<{bytes: Buff
     if(alpha/pixels<0.01)throw new InvalidGeneratedImageError("transparent output");
     if(dark/pixels>=0.995)throw new InvalidGeneratedImageError("black output");
     if(max.every((v,c)=>v-min[c]<=2))throw new InvalidGeneratedImageError("blank solid-colour output");
+    if (await looksLikeCaptionPage(decoded)) throw new InvalidGeneratedImageError("text-only output");
     return {bytes:decoded,ext:"png"};
   } catch(error) {
     if(error instanceof InvalidGeneratedImageError)throw error;
