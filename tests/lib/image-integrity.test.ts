@@ -17,3 +17,11 @@ describe('generated image integrity',()=>{
   const image=await solid('blue');await expect(checkedGeneratedImage(image.subarray(0,Math.floor(image.length/2)))).rejects.toThrow('unusable image');
  });
 });
+
+it('rejects a translation printed on a white page and accepts a monochrome illustration', async () => {
+ const render = (body:string) => sharp(Buffer.from('<svg width="256" height="256"><rect width="256" height="256" fill="#f7f6f4"/>'+body+'</svg>')).png().toBuffer();
+ const poster=await render('<g font-family="sans-serif" font-size="19" font-weight="bold"><text x="15" y="125">But I’m going to tell</text><text x="15" y="150">you something.</text></g>');
+ await expect(checkedGeneratedImage(poster)).rejects.toThrow('text-only');
+ const lineArt=await render('<circle cx="128" cy="128" r="66" fill="none" stroke="black" stroke-width="3"/>');
+ await expect(checkedGeneratedImage(lineArt)).resolves.toHaveProperty('ext','png');
+});
