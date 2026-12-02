@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, useCallback, type ReactNode } from "react";
+import { useEffect, useRef, useState, useCallback, type ReactNode } from "react";
 
 // Press has to travel this far before we treat it as a drag rather
 // than a tap — keeps a tap-to-flip from being read as a micro-swipe.
 const SLOP = 8;
+const HOLD_MS = 500;
 // Release past this = commit a grade (fly the card off-screen).
 const DECIDE_THRESHOLD = 110;
 // Max tilt (deg) at a full swipe — the Tinder-style lean.
@@ -48,85 +49,91 @@ export function SwipeableCard({
   const [dx, setDx] = useState(0);
   const [active, setActive] = useState(false); // finger currently down
 
-  const startX = useRef(0);
-  const dxRef = useRef(0);
-  const dragging = useRef(false);
-  const moved = useRef(false);
-  const decided = useRef(false);
+  const press = useRef<{
+    id: number; target: Element; x: number; started: number; canGrade: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const exitTimer = useRef<number | null>(null);
 
-  const setOffset = (v: number) => {
-    dxRef.current = v;
-    setDx(v);
+  const release = useCallback(() => {
+    const current = press.current;
+    press.current = null;
+    if (current?.target.hasPointerCapture?.(current.id)) {
+      current.target.releasePointerCapture(current.id);
+    }
+    setActive(false);
+  }, []);
+
+  const cancel = useCallback(() => {
+    if (!press.current) return;
+    suppressClick.current = true;
+    release();
+    setDx(0);
+  }, [release]);
+
+  useEffect(() => {
+    const hide = () => { if (document.hidden) cancel(); };
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", hide);
+      if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+    };
+  }, [cancel]);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!e.isPrimary || e.button !== 0 || exitTimer.current !== null) return;
+    cancel();
+    suppressClick.current = false;
+    const target = e.target as Element;
+    if (target.closest("button, a, [role='button'], input")) return;
+    press.current = {id: e.pointerId, target, x: e.clientX, started: e.timeStamp, canGrade: enabled};
+    // Capture on the tapped child so an ordinary click still reaches its flip handler.
+    try { target.setPointerCapture(e.pointerId); } catch { /* pointer already released */ }
+    setActive(true);
   };
 
-  const decide = useCallback(
-    (dir: 1 | -1) => {
-      if (decided.current) return;
-      decided.current = true;
-      dragging.current = false;
-      setActive(false);
-      // Fling the card clean off the screen in the swipe direction.
-      const off = (typeof window !== "undefined" ? window.innerWidth : 1000) * 1.2;
-      setOffset(dir * off);
-      window.setTimeout(() => {
-        if (dir === 1) onSwipeRight();
-        else onSwipeLeft();
-      }, EXIT_MS);
-    },
-    [onSwipeRight, onSwipeLeft],
-  );
+  const onPointerMove = (e: React.PointerEvent) => {
+    const current = press.current;
+    if (!current || e.pointerId !== current.id) return;
+    const offset = e.clientX - current.x;
+    if (Math.abs(offset) > SLOP) suppressClick.current = true;
+    if (enabled && current.canGrade) setDx(offset);
+  };
 
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (!enabled || decided.current) return;
-      // Don't hijack presses that land on a real control (the volume
-      // button, links) — let them behave as taps.
-      if ((e.target as HTMLElement).closest("button, a, [role='button'], input")) {
-        return;
-      }
-      dragging.current = true;
-      moved.current = false;
-      startX.current = e.clientX;
-      setActive(true);
-      try {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      } catch {
-        // setPointerCapture can throw if the pointer is already gone —
-        // harmless, the drag just won't be captured.
-      }
-    },
-    [enabled],
-  );
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragging.current) return;
-    const d = e.clientX - startX.current;
-    if (Math.abs(d) > SLOP) moved.current = true;
-    setOffset(d);
-  }, []);
-
-  const onPointerUp = useCallback(() => {
-    if (!dragging.current) return;
-    dragging.current = false;
-    setActive(false);
-    if (Math.abs(dxRef.current) > DECIDE_THRESHOLD) {
-      decide(dxRef.current > 0 ? 1 : -1);
-    } else {
-      setOffset(0); // spring back to centre
+  const onPointerUp = (e: React.PointerEvent) => {
+    const current = press.current;
+    if (!current || e.pointerId !== current.id) return;
+    const offset = e.clientX - current.x;
+    const held = e.timeStamp - current.started >= HOLD_MS;
+    if (held || Math.abs(offset) > SLOP) suppressClick.current = true;
+    release();
+    if (!enabled || !current.canGrade || Math.abs(offset) <= DECIDE_THRESHOLD) {
+      setDx(0);
+      return;
     }
-  }, [decide]);
+    const direction = Math.sign(offset);
+    setDx(window.innerWidth * 1.2 * direction);
+    exitTimer.current = window.setTimeout(() => {
+      exitTimer.current = null;
+      setDx(0);
+      if (direction > 0) onSwipeRight();
+      else onSwipeLeft();
+    }, EXIT_MS);
+  };
 
-  // A drag ends with a click event on the child; swallow it so a swipe
-  // never doubles as a flip. A genuine tap (moved === false) passes, so
-  // tap-to-flip always works — on the front (never intercepted) and on
-  // the answer (a still tap flips back).
-  const onClickCapture = useCallback((e: React.MouseEvent) => {
-    if (moved.current) {
+  const interruptPointer = (e: React.PointerEvent) => {
+    if (press.current?.id === e.pointerId) cancel();
+  };
+
+  const onClickCapture = (e: React.MouseEvent) => {
+    if (e.detail && suppressClick.current) {
       e.preventDefault();
       e.stopPropagation();
-      moved.current = false;
+      suppressClick.current = false;
     }
-  }, []);
+  };
 
   const rot = Math.max(-MAX_ROTATE, Math.min(MAX_ROTATE, dx / 14));
   const knowOp = Math.max(0, Math.min(1, dx / DECIDE_THRESHOLD));
@@ -134,7 +141,7 @@ export function SwipeableCard({
 
   return (
     <div
-      className="relative select-none"
+      className="study-touch-surface relative select-none"
       style={{
         touchAction: enabled ? "pan-y" : "auto",
         // Kill native image/text drag-and-drop. Without this, a mouse
@@ -148,7 +155,9 @@ export function SwipeableCard({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerCancel={interruptPointer}
+      onLostPointerCapture={interruptPointer}
+      onContextMenu={(e) => { e.preventDefault(); cancel(); }}
       onClickCapture={onClickCapture}
     >
       <div

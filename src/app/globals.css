@@ -518,3 +518,14 @@ body:has(.study-session) > footer { display: none; }
 @media (any-pointer: coarse) {
   .flashcard-editor :is(input, textarea) { font-size: max(16px, 1rem); }
 }
+
+/* iOS image previews and text selection can take over a study gesture. */
+.study-touch-surface {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.study-touch-surface .flashcard-illustration img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
