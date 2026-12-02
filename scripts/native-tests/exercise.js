@@ -38,6 +38,29 @@
   await until(()=>document.querySelector('.flashcard-inner'),'offline study');
   document.querySelector('.flashcard-inner').click();
   await until(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Secure'),'ratings');
+  // An OS interruption beyond the normal swipe threshold must never submit a rating.
+  const face = document.querySelector('.flashcard-inner');
+  function pointer(type, x) {
+    face.dispatchEvent(new PointerEvent(type, {bubbles:true, pointerId:71,
+      pointerType:'touch', isPrimary:true, button:0, clientX:x}));
+  }
+  for (const interrupt of ['pointercancel', 'lostpointercapture', 'contextmenu']) {
+    pointer('pointerdown', 60);
+    pointer('pointermove', 220);
+    if (interrupt === 'contextmenu') {
+      if (face.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}))) {
+        throw Error('The study card allowed the native context menu');
+      }
+    } else {
+      pointer(interrupt, 220);
+    }
+    pointer('pointerup', 220);
+    await pause(300);
+    if ((await records('review:')).length || !face.isConnected) {
+      throw Error('Interrupted swipe graded a card: ' + interrupt);
+    }
+  }
+  checks.push('Interrupted touches preserve the current answer and its rating controls');
   [...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Secure').click();
   await until(async()=>(await records('review:')).length===1,'durable review');
   checks.push('Study opened and rating saved with network disabled');

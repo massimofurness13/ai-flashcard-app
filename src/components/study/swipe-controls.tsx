@@ -19,7 +19,7 @@ interface SwipeControlsProps {
  */
 export function SwipeControls({ onKnow, onDontKnow, onKindOf, disabled }: SwipeControlsProps) {
   return (
-    <div className="w-full" role="group" aria-label="How well did you recall it?">
+    <div className="study-touch-surface w-full select-none" role="group" aria-label="How well did you recall it?">
       <div className="flex justify-center gap-2">
         <Button
           variant="outline"
