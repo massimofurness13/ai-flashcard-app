@@ -1,6 +1,6 @@
 import { listRecords, readRecord, writeRecords } from "./device-db";
 import { buildDailyPlan, type DailyPick } from "./daily-study";
-import { storedDailyAllocation } from "./daily-allocation";
+import { fixedDailyAllocation, storedDailyAllocation } from "./daily-allocation";
 import { fillRandomSession, selectStudyCards, scheduleDirection, type StudyCandidate, type Orientation } from "./study-selection";
 import { sm2 } from "./sm2";
 import { toLocalDateKey } from "./timezone";
@@ -95,7 +95,9 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
   if (filter === "daily") {
     const previous = (await readRecord<SavedStudy>(owner,"study:daily"))?.value;
     const previousPicks = previous?.daily?.picks ?? (previous?.cards ?? []).filter(c=>"group" in c) as unknown as DailyPick[];
-    const picks = buildDailyPlan(cards,now,Math.random,previousPicks,storedDailyAllocation(previousPicks));
+    const config = await readRecord<{dailyRetentionTarget?: number | null}>(owner,"query:/api/study-config");
+    const allocation = fixedDailyAllocation(config?.value.dailyRetentionTarget) ?? storedDailyAllocation(previousPicks);
+    const picks = buildDailyPlan(cards,now,Math.random,previousPicks,allocation);
     const plan: LocalPlan = {day,createdAt:now.toISOString(),picks};
     const data: SavedStudy = {cards:picks.map(p=>({...byId.get(p.id)!,...p})),learningLanguage:manifest.learningLanguage,
       daily:{resultContext:{historyComplete:true,startedAt:plan.createdAt,before:picks.map(p=>({id:p.id,recallStates:(byId.get(p.id)?.recallStates??[]).map(r=>({lastQuality:r.lastQuality,lastReviewedAt:r.lastReviewedAt.toISOString()})),reviews:(byId.get(p.id)?.reviews??[]).map(r=>({quality:r.quality,reviewedAt:r.reviewedAt.toISOString()}))})),logs:[]},picks,day,timingKey:`local:${owner}:${day}`,completed:0,total:picks.length,ratings:{},mix:{practice:picks.filter(p=>p.group==="practice").length,retention:picks.filter(p=>p.group==="retention").length,new:picks.filter(p=>p.group==="new").length}}};

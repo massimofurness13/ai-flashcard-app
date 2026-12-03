@@ -11,7 +11,7 @@ export type DailyAllocation = {
   version: 1;
   retentionTarget: number;
   assessedThroughDay: string | null;
-  reason: "starting" | "collecting" | "strong-recall" | "weak-recall" | "steady";
+  reason: "starting" | "collecting" | "strong-recall" | "weak-recall" | "steady" | "fixed";
 };
 export type RetentionSample = { day: string; reviewed: number; secure: number };
 export type AllocationPlan = { day: string; createdAt: Date; picks: DailyPick[] };
@@ -19,6 +19,13 @@ export type AllocationLog = { cardId: string; direction: string | null; quality:
 
 export function initialDailyAllocation(): DailyAllocation {
   return { version: 1, retentionTarget: DAILY_RETENTION_TARGET, assessedThroughDay: null, reason: "starting" };
+}
+
+/** An explicit account preference takes precedence over adaptive history. */
+export function fixedDailyAllocation(target: unknown): DailyAllocation | undefined {
+  if (typeof target !== "number" || !Number.isInteger(target) ||
+      target < MIN_DAILY_RETENTION || target > MAX_DAILY_RETENTION) return undefined;
+  return {version: 1, retentionTarget: target, assessedThroughDay: null, reason: "fixed"};
 }
 
 export function storedDailyAllocation(picks: DailyPick[]): DailyAllocation | undefined {

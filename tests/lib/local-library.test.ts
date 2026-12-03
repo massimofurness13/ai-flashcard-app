@@ -27,6 +27,17 @@ describe("local-first library",()=>{
   expect((await readRecord(owner,"plan:2026-11-19"))?.value).toMatchObject({day:"2026-11-19"});
   expect((await selectLocalStudy(owner,new URLSearchParams("filter=daily"),now))?.cards.map(c=>c.id)).toEqual(data?.cards.map(c=>c.id));
  });
+ it("uses the synced 60:60 preference offline and resumes the frozen selection",async()=>{
+  await writeRecord(owner,"query:/api/study-config",{dailyRetentionTarget:60});
+  const cards=Array.from({length:160},(_,i)=>({...card("x"+i), reviews:i<75?[{quality:4,reviewedAt:now.toISOString()}]:i<105?[{quality:1,reviewedAt:now.toISOString()}]:[]}));
+  await writeRecord(owner,"query:/api/decks/a/view",{deck:{id:"a",name:"A",cards}});
+  const params=new URLSearchParams("filter=daily");
+  const data=await selectLocalStudy(owner,params,now);
+  expect(data?.daily?.mix).toEqual({retention:60,practice:30,new:30});
+  expect(data?.cards).toHaveLength(120);
+  expect((await selectLocalStudy(owner,params,now))?.cards.map(c=>c.id)).toEqual(data?.cards.map(c=>c.id));
+  expect(fetch).not.toHaveBeenCalled();
+ });
  it("never reads another account's library",async()=>{expect(await selectLocalStudy("someone-else",new URLSearchParams(),now)).toBeNull();});
  it("applies an offline rating to scheduling and undoes it without a server",async()=>{
   await queueReview("a0",4,"front");
