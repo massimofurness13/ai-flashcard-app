@@ -30,6 +30,6 @@ export async function GET() {
     lastReviewedAt: lastReviewedMap.get(d.id)?.toISOString() ?? null,
   }));
 
-  return Response.json({ decks: decksWithMeta }, { headers: { "Cache-Control": "private, no-store" } });
+  return Response.json({ decks: decksWithMeta, dailyRetentionTarget: auth.dailyRetentionTarget ?? null }, { headers: { "Cache-Control": "private, no-store" } });
 }
 

@@ -1,6 +1,11 @@
 # Adaptive Daily 120
 
-New daily sets start at 70 learning and 50 retention cards. Learning slots first
+An account can set a fixed retention target through the numeric
+`huellaDailyRetentionTarget` study preference (40–80). For example, 60 reserves
+60 retention and 60 learning slots for future sets. The device uses the same
+preference after syncing its study configuration.
+
+By default, new daily sets start at 70 learning and 50 retention cards. Learning slots first
 carry forward unfinished practice, prioritise recent lapses, then introduce the
 oldest unstudied cards. Increasing learning capacity does not force that many
 brand-new words into the session.

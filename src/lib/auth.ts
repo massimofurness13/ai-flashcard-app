@@ -73,7 +73,7 @@ export async function ensureUser(): Promise<string> {
  * Returns userId or sends 401 response.
  */
 export async function requireAuth(): Promise<
-  | { userId: string; error?: never }
+  | { userId: string; dailyRetentionTarget?: number; error?: never }
   | { userId?: never; error: NextResponse }
 > {
   const supabase = await createClient();
@@ -103,5 +103,5 @@ export async function requireAuth(): Promise<
     },
   });
 
-  return { userId: user.id };
+  return { userId: user.id, dailyRetentionTarget: user.user_metadata?.huellaDailyRetentionTarget };
 }

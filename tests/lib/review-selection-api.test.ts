@@ -57,6 +57,16 @@ describe("study selection API",()=>{
       expect(mocks.upsert.mock.calls[0][0].create.picks[0].dailyAllocation).toMatchObject({retentionTarget:45,assessedThroughDay:"2026-11-19"});
     } finally { vi.useRealTimers(); }
   });
+  it("uses the account's fixed 60:60 split over yesterday's adaptive 80:40", async()=>{
+    mocks.auth.mockResolvedValue({userId:"owner",dailyRetentionTarget:60});
+    mocks.previous.mockResolvedValue({picks:[{id:"old",group:"retention",dailyAllocation:{version:1,retentionTarget:40,reason:"strong-recall"}}]});
+    const candidates=Array.from({length:150},(_,i)=>({...card("c"+i),reviews:i<72?[{quality:4,reviewedAt:new Date(0)}]:i<100?[{quality:1,reviewedAt:new Date(0)}]:[]}));
+    mocks.cards.mockResolvedValueOnce(candidates).mockResolvedValueOnce(candidates);
+    mocks.upsert.mockImplementation(async ({create})=>({...create,createdAt:new Date()}));
+    const data=await(await GET(new NextRequest("https://huella.example/api/review?filter=daily"))).json();
+    expect(data.daily).toMatchObject({total:120,mix:{retention:60,practice:28,new:32}});
+    expect(mocks.history).not.toHaveBeenCalled();
+  });
   it("preserves a completed 100-card plan on rollout and never recalculates its allocation",async()=>{
     const picks=Array.from({length:100},(_,i)=>({id:"c"+i,studyDirection:"front",studyReason:"",group:"practice"}));
     mocks.plan.mockResolvedValue({createdAt:new Date(0),picks});
