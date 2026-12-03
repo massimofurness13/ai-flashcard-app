@@ -145,16 +145,47 @@ describe("dated home progress", () => {
   });
 });
 
-it("carries the three-general one-slang sequence through reviews, unfinished cards and the next day", () => {
+it("carries the four-general one-slang sequence through reviews, unfinished cards and the next day", () => {
   const regular = Array.from({length:12},(_,i)=>card("g"+String(i).padStart(2,"0"),"new"));
   const slang = Array.from({length:5},(_,i)=>({...card("slang"+i,"new"),tags:"huella-slang"}));
   const base = pool(64,50,0);
   const first = buildDailyPlan([...base,...regular,...slang],now,()=>0.2);
   const ids = (picks:ReturnType<typeof buildDailyPlan>)=>picks.filter(p=>p.group==="new").map(p=>p.id);
-  expect(ids(first)).toEqual(["g00","g01","g02","slang0","g03","g04"]);
+  expect(ids(first)).toEqual(["g00","g01","g02","g03","slang0","g04"]);
   expect(counts(first)).toEqual([64,50,6]);
   const finished = new Set(ids(first).slice(0,5));
   const tomorrow = [...base,...regular,...slang].map(c=>finished.has(c.id)?{...card(c.id,"secure"),tags:c.tags}:c);
   const second = buildDailyPlan(tomorrow,now,()=>0.6,first);
-  expect(ids(second)).toEqual(["g04","g05","slang1","g06","g07","g08"]);
+  expect(ids(second)).toEqual(["g04","g05","g06","g07","slang1","g08"]);
+});
+
+const newPicks = (plan:ReturnType<typeof buildDailyPlan>) => plan.filter(p => p.group === "new");
+const tagged = (id:string) => ({...card(id,"new"),tags:"travel, HUELLA-SLANG"});
+it("rebalances the old eight-and-eight plan even when every carried card is unseen",()=>{
+  const general=Array.from({length:24},(_,i)=>card("b"+i,"new"));
+  const slang=Array.from({length:20},(_,i)=>tagged("slang"+i));
+  const old=[...slang.slice(0,8),...general.slice(0,8)].map(c=>({id:c.id,group:"new" as const,studyDirection:"front" as const,studyReason:"New vocabulary",generalSinceSlang:3}));
+  const candidates=[...pool(54,50,0),...general,...slang];
+  for(const random of [0,0.25,0.75,0.999]) {
+    const plan=buildDailyPlan(candidates,now,()=>random,old);
+    expect(counts(plan)).toEqual([54,50,16]);
+    expect(newPicks(plan).map((p,i)=>p.id.startsWith("slang")?i+1:0).filter(Boolean)).toEqual([5,10,15]);
+    expect(new Set(plan.map(p=>p.id)).size).toBe(120);
+  }
+});
+it("counts introductions actually reviewed on an unfinished day and ignores repeat practice",()=>{
+  const regular=Array.from({length:12},(_,i)=>card("g"+i,"new"));
+  const slang=[tagged("slang1"),tagged("slang2")];
+  const base=pool(64,50,0);
+  base[0].tags="huella-slang";
+  const first=buildDailyPlan([...base,...regular,...slang],now,()=>0.5);
+  const seen=new Set(newPicks(first).slice(0,3).map(p=>p.id));
+  const next=buildDailyPlan([...base,...regular.map(c=>seen.has(c.id)?card(c.id,"secure"):c),...slang],now,()=>0.1,first);
+  expect(newPicks(next).map(p=>p.id.startsWith("slang"))).toEqual([false,true,false,false,false,false]);
+  expect(next.find(p=>p.id===base[0].id)?.group).toBe("practice");
+});
+it("does not fill exhausted general slots with extra slang",()=>{
+  const plan=buildDailyPlan([...pool(0,50,4),...Array.from({length:10},(_,i)=>tagged("slang"+i))],now);
+  expect(newPicks(plan)).toHaveLength(5);
+  expect(newPicks(plan)[4].id).toContain("slang");
 });
