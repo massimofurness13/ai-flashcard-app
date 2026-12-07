@@ -9,7 +9,7 @@ export const DAILY_LEARNING_TARGET = DAILY_STUDY_TARGET - DAILY_RETENTION_TARGET
 export const DAILY_OLDEST_RETENTION_TARGET = 20;
 export const GENERAL_PER_SLANG = 4;
 
-export type DailyPick = StudyPick & { group: "practice" | "retention" | "new"; generalAtStart?: number; dailyAllocation?: DailyAllocation };
+export type DailyPick = StudyPick & { group: "practice" | "retention" | "new"; planRevision?: string; generalAtStart?: number; dailyAllocation?: DailyAllocation };
 export type RecallBand = "unrated" | "dont-know" | "kind-of" | "secure";
 
 /** Read historical scores in place; passive views are never proof of recall. */

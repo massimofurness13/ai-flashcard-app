@@ -64,3 +64,15 @@ it('replaces raw cancellation errors with a useful retry message',()=>{
  expect(studyLoadError(new DOMException('Cancelled','AbortError'))).toContain('try again');
  expect(studyLoadError(new Error('Refresh timed out'))).not.toBe('Refresh timed out');
 });
+
+it('opens a revised daily plan from home and preserves already confirmed grades on the next offline launch',async()=>{
+ const old=daily();await writeRecord(owner,'study:daily',old);
+ await writeRecord(owner,'checkpoint:study:daily',{cards,currentIndex:1,dailyDay:old.daily!.day,timingKey:'today',stats:{cardsReviewed:1}});
+ await writeRecord(owner,'query:/api/library',{dailyStudy:{day:old.daily!.day,planRevision:'replacement'}});
+ const revised=daily();revised.cards=cards.slice(1);Object.assign(revised.daily!,{completed:1,timingKey:'revised-timing',picks:[{id:cards[0].id,planRevision:'replacement'}]});
+ vi.stubGlobal('navigator',{onLine:true});vi.mocked(fetch).mockResolvedValue(Response.json(revised));
+ const result=await loadStudySession(owner,params,{now});
+ expect(result.snapshot).toBeNull();expect(result.data.daily?.completed).toBe(1);expect(result.data.cards).toHaveLength(119);
+ vi.stubGlobal('navigator',{onLine:false});expect((await loadStudySession(owner,params,{now})).data).toEqual(revised);
+ expect(fetch).toHaveBeenCalledTimes(1);
+});

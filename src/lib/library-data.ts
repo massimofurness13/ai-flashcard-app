@@ -127,7 +127,7 @@ export async function getLibraryData(userId: string) {
   const day = toLocalDateKey(new Date(), tz);
   const plan = await prisma.dailyStudyPlan.findUnique({ where: { userId_day: { userId, day } } });
   const planProgress = plan ? await readDailyPlanProgress(userId, plan) : null;
-  const dailyStudy = planProgress ? { day, timeZone: tz, completed: planProgress.completed, total: planProgress.total } : null;
+  const dailyStudy = planProgress ? { day, timeZone: tz, completed: planProgress.completed, total: planProgress.total, planRevision: planProgress.picks[0]?.planRevision } : null;
 
   // 60 days back from today's local start is plenty for a streak calc.
   const yearAgo = new Date(startOfToday.getTime() - 60 * 86_400_000);

@@ -1,4 +1,4 @@
-import { readRecord } from "./device-db";
+import { listRecords, readRecord } from "./device-db";
 import { deviceOwner } from "./device-media";
 import { selectLocalStudy, type LibraryManifest } from "./local-library";
 import { readOfflineStudy, saveStudy, studyKey, type SavedStudy } from "./offline-study";
@@ -20,14 +20,20 @@ export function loadStudySession(owner: string, params: URLSearchParams, options
     let today: string;
     try { today = toLocalDateKey(options.now ?? new Date(), manifest?.timeZone || "UTC"); }
     catch { today = toLocalDateKey(options.now ?? new Date(), "UTC"); }
+    const home = filter === "daily" && navigator.onLine !== false
+      ? await readRecord<{dailyStudy?: {day:string; planRevision?:string}}>(owner,"query:/api/library") : undefined;
+    const advertised = home?.value.dailyStudy;
+    const revision = advertised?.day === today ? advertised.planRevision : undefined;
+    const needsReplacement = !!revision && saved?.data.daily?.picks?.[0]?.planRevision !== revision;
+    const replace = needsReplacement && !(await listRecords(owner,"review:")).length;
     // An already prepared daily set is authoritative for this device. Never
     // rebuild it (or replace its checkpoint) because a background sync is slow.
-    if (saved && (filter === "daily" ? saved.data.daily?.day === today : saved.snapshot && saved.snapshot.currentIndex < saved.snapshot.cards.length)) {
+    if (!replace && saved && (filter === "daily" ? saved.data.daily?.day === today : saved.snapshot && saved.snapshot.currentIndex < saved.snapshot.cards.length)) {
       await assertActive(); return saved;
     }
     let localError: unknown;
     try {
-      const local = await selectLocalStudy(owner, params, options.now ?? new Date(), { hydrateHistory: false, signal });
+      const local = replace ? null : await selectLocalStudy(owner, params, options.now ?? new Date(), { hydrateHistory: false, signal });
       if (local) {
         await assertActive();
         await saveStudy(owner, key, local);
@@ -51,6 +57,9 @@ export function loadStudySession(owner: string, params: URLSearchParams, options
       : "Couldn’t load your daily set yet. Please try again.");
     const data: SavedStudy = await response.json();
     if (!Array.isArray(data.cards) || (filter === "daily" && (!data.daily || data.daily.day !== today))) throw new Error("The daily set isn’t ready yet. Please try again.");
+    if (replace && data.daily?.picks?.[0]?.planRevision !== revision) {
+      throw new Error("Your revised daily set is still syncing. Try again in a moment.");
+    }
     await assertActive();
     await saveStudy(owner, key, data);
     await assertActive();
