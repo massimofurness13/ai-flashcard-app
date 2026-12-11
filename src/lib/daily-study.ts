@@ -1,4 +1,4 @@
-import { isRetentionCard, justLostRetention, latestRecallQualities } from "./recall-history";
+import { isRetentionCard, justLostRetention } from "./recall-history";
 import { toLocalDateKey } from "./timezone";
 import { lastCardReviewAt, reviewDueAt, selectStudyCards, type StudyCandidate, type StudyPick } from "./study-selection";
 
@@ -20,8 +20,38 @@ export function recallBand(quality: number | undefined): RecallBand {
   return "secure"; // Old Good / Know it / Easy all recorded successful recall.
 }
 
+/** Grades are newest first. A single partial after a success stays in retention. */
+function retainedAt(grades: number[], index: number) {
+  return grades[index] >= 3 || (grades[index] === 2 && grades[index + 1] >= 3);
+}
+
+function retentionOrder(card: StudyCandidate, pick: StudyPick, today: number, timeZone: string) {
+  const history = card.reviews.filter(r => r.quality > 0)
+    .sort((a,b) => b.reviewedAt.getTime() - a.reviewedAt.getTime() || a.quality - b.quality);
+  const grades = history.map(r => r.quality);
+  const last = history[0];
+  const partial = (last?.quality ?? card.recallStates.slice()
+    .sort((a,b) => b.lastReviewedAt.getTime()-a.lastReviewedAt.getTime())[0]?.lastQuality) === 2;
+  const promoted = last && !retainedAt(grades, 1);
+  const confirmed = last && retainedAt(grades, 1) && (grades[1] === 2 || !retainedAt(grades, 2));
+  const days = partial ? 1 : promoted ? 2 : confirmed ? 7 : 0;
+  const reviewed = lastCardReviewAt(card);
+  const normalDue = reviewDueAt(card,pick.studyDirection).getTime();
+  if (!days) return {pick, reviewed, priority:3, due:normalDue};
+  const due = Date.parse(toLocalDateKey(reviewed,timeZone)) + days * 86400000;
+  // Protect this week's appointments from a backlog of previously untested cards.
+  const priority = due > today ? 4 : partial ? 0 : today - due <= 7 * 86400000 ? 1 : 2;
+  let direction = pick.studyDirection;
+  if (partial && (last?.direction === "back" || last?.direction === "front")) direction = last.direction;
+  else if (promoted) {
+    if (/^en(?:-|$)/i.test(card.deck?.backLanguageCode ?? "")) direction = "back";
+    else if (/^en(?:-|$)/i.test(card.deck?.frontLanguageCode ?? "")) direction = "front";
+  }
+  return {pick:{...pick,studyDirection:direction}, reviewed, priority, due};
+}
+
 /** Start 70:50, then adapt between 80:40 and 40:80. Practice precedes new cards. */
-export function buildDailyPlan(cards: StudyCandidate[], now = new Date(), random: () => number = Math.random, previousPicks: DailyPick[] = [], allocation = initialDailyAllocation()): DailyPick[] {
+export function buildDailyPlan(cards: StudyCandidate[], now = new Date(), random: () => number = Math.random, previousPicks: DailyPick[] = [], allocation = initialDailyAllocation(), timeZone = "UTC"): DailyPick[] {
   const retentionTarget = allocation.retentionTarget;
   const learningTarget = DAILY_STUDY_TARGET-retentionTarget;
   const practiced = cards.filter(c => c.reviews.length > 0 || c.recallStates.length > 0);
@@ -33,18 +63,16 @@ export function buildDailyPlan(cards: StudyCandidate[], now = new Date(), random
     .map(p => ({ ...p, group: "practice" as const }));
   // Reserve coverage within retention, then use the remaining slots for retries/due cards.
   // Reviewing either face moves a card to the back of the coverage rotation.
-  const retentionPicks = selectStudyCards(secure, "random", "auto", now, random);
-  const oldest = [...retentionPicks].sort((a,b) =>
-    lastCardReviewAt(byId.get(a.id)!).getTime()-lastCardReviewAt(byId.get(b.id)!).getTime()
-    || a.id.localeCompare(b.id)).slice(0, Math.min(DAILY_OLDEST_RETENTION_TARGET, retentionTarget));
-  const covered = new Set(oldest.map(p => p.id));
-  const scheduled = retentionPicks.filter(p => !covered.has(p.id)).sort((a,b) => {
-    const retry = (p: StudyPick) => latestRecallQualities(byId.get(p.id)!)[0] === 2;
-    return Number(retry(b))-Number(retry(a))
-      || reviewDueAt(byId.get(a.id)!, a.studyDirection).getTime()-reviewDueAt(byId.get(b.id)!, b.studyDirection).getTime();
-  });
+  const today = Date.parse(toLocalDateKey(now,timeZone));
+  const ranked = selectStudyCards(secure, "random", "auto", now, random)
+    .map(p => retentionOrder(byId.get(p.id)!, p, today, timeZone));
+  const oldest = ranked.slice().sort((a,b) => a.reviewed.getTime()-b.reviewed.getTime()
+    || a.pick.id.localeCompare(b.pick.id)).slice(0, Math.min(DAILY_OLDEST_RETENTION_TARGET, retentionTarget));
+  const covered = new Set(oldest.map(r => r.pick.id));
+  const scheduled = ranked.filter(r => !covered.has(r.pick.id))
+    .sort((a,b) => a.priority-b.priority || a.due-b.due || a.reviewed.getTime()-b.reviewed.getTime());
   const retention = [...oldest, ...scheduled]
-    .map(p => ({ ...p, group: "retention" as const, studyReason: "Retention" }));
+    .map(({pick}) => ({ ...pick, group: "retention" as const, studyReason: "Retention" }));
   const fresh = selectStudyCards(newCards, "created", "auto", now, random)
     .map(p => ({ ...p, group: "new" as const, studyReason: "New vocabulary" }));
   const slangIds = new Set(cards.filter(card => card.tags?.split(",").some(tag => tag.trim().toLowerCase() === "huella-slang")).map(card => card.id));

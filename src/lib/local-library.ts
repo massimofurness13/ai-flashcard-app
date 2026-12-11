@@ -27,8 +27,9 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
   const manifest = (await readRecord<LibraryManifest>(owner,"library:manifest"))?.value;
   if (!manifest) return null;
   const filter = params.get("filter") || "due";
+  let timeZone = manifest.timeZone || "UTC";
   let day: string;
-  try { day = toLocalDateKey(now,manifest.timeZone); } catch { day = toLocalDateKey(now,"UTC"); }
+  try { day = toLocalDateKey(now,timeZone); } catch { timeZone = "UTC"; day = toLocalDateKey(now,timeZone); }
   if (filter === "daily") {
     const existing = await readOfflineStudy(owner,"study:daily");
     if (existing?.data.daily?.day === day) return existing.data;
@@ -78,7 +79,7 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
         if (known.has(serverId)) continue;
         const when = new Date(review.reviewedAt);
         const next = sm2(review.quality,card);
-        card = {...card,...next,nextReviewAt:new Date(when.getTime()+next.interval*86400000),reviews:[{quality:review.quality,reviewedAt:when},...card.reviews].slice(0,3)};
+        card = {...card,...next,nextReviewAt:new Date(when.getTime()+next.interval*86400000),reviews:[{quality:review.quality,reviewedAt:when,direction:review.direction},...card.reviews].sort((a,b)=>b.reviewedAt.getTime()-a.reviewedAt.getTime()).slice(0,4)};
         if (review.direction) {
           const state = scheduleDirection(review.quality,card.recallStates.find(s=>s.direction===review.direction) ?? null,when);
           card.recallStates = [...card.recallStates.filter(s=>s.direction!==review.direction),{...state,direction:review.direction,lastQuality:review.quality,lastReviewedAt:when}];
@@ -97,7 +98,7 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
     const previousPicks = previous?.daily?.picks ?? (previous?.cards ?? []).filter(c=>"group" in c) as unknown as DailyPick[];
     const config = await readRecord<{dailyRetentionTarget?: number | null}>(owner,"query:/api/study-config");
     const allocation = fixedDailyAllocation(config?.value.dailyRetentionTarget) ?? storedDailyAllocation(previousPicks);
-    const picks = buildDailyPlan(cards,now,Math.random,previousPicks,allocation);
+    const picks = buildDailyPlan(cards,now,Math.random,previousPicks,allocation,timeZone);
     const plan: LocalPlan = {day,createdAt:now.toISOString(),picks};
     const data: SavedStudy = {cards:picks.map(p=>({...byId.get(p.id)!,...p})),learningLanguage:manifest.learningLanguage,
       daily:{resultContext:{historyComplete:true,startedAt:plan.createdAt,before:picks.map(p=>({id:p.id,recallStates:(byId.get(p.id)?.recallStates??[]).map(r=>({lastQuality:r.lastQuality,lastReviewedAt:r.lastReviewedAt.toISOString()})),reviews:(byId.get(p.id)?.reviews??[]).map(r=>({quality:r.quality,reviewedAt:r.reviewedAt.toISOString()}))})),logs:[]},picks,day,timingKey:`local:${owner}:${day}`,completed:0,total:picks.length,ratings:{},mix:{practice:picks.filter(p=>p.group==="practice").length,retention:picks.filter(p=>p.group==="retention").length,new:picks.filter(p=>p.group==="new").length}}};
