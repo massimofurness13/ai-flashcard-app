@@ -45,7 +45,8 @@ export async function GET(request: NextRequest) {
       ...(cursor ? { cursor: {id:cursor}, skip:1 } : {}),
       select: { id:true, front:true, tags:true, createdAt:true, easeFactor:true, interval:true,
         repetitions:true, nextReviewAt:true, recallStates:true,
-        reviews:{where:{quality:{gt:0}},orderBy:{reviewedAt:"desc"},take:3,select:{quality:true,reviewedAt:true}} }
+        deck:{select:{frontLanguageCode:true,backLanguageCode:true}},
+        reviews:{where:{quality:{gt:0}},orderBy:{reviewedAt:"desc"},take:4,select:{quality:true,reviewedAt:true,direction:true}} }
     });
     candidates.push(...batch.filter(c=>tags.every(t=>(c.tags||"").split(",").map(s=>s.trim().toLowerCase()).includes(t))));
     if(batch.length<1000)break;
@@ -56,9 +57,10 @@ export async function GET(request: NextRequest) {
   let selected = filter === "random" ? fillRandomSession(eligible,limit) : eligible.slice(offset,offset+limit);
   let daily = null;
   if (filter === "daily") {
+    let timeZone=user?.reminderTimezone || "UTC";
     let day: string;
-    try { day=toLocalDateKey(now,user?.reminderTimezone || "UTC"); }
-    catch { day=toLocalDateKey(now,"UTC"); }
+    try { day=toLocalDateKey(now,timeZone); }
+    catch { timeZone="UTC"; day=toLocalDateKey(now,timeZone); }
     const key={userId_day:{userId:auth.userId,day}};
     let plan=await prisma.dailyStudyPlan.findUnique({where:key});
     if (!plan && candidates.length) {
@@ -68,7 +70,7 @@ export async function GET(request: NextRequest) {
       const previousPicks = (previous?.picks ?? []) as unknown as DailyPick[];
       const allocation = fixedDailyAllocation(auth.dailyRetentionTarget) ?? await readDailyAllocation(auth.userId,day,previousPicks,new Set(candidates.map(c => c.id)),now);
       plan=await prisma.dailyStudyPlan.upsert({where:key,update:{},create:{
-        userId:auth.userId,day,picks:buildDailyPlan(candidates,now,Math.random,previousPicks,allocation) as unknown as Prisma.InputJsonValue,
+        userId:auth.userId,day,picks:buildDailyPlan(candidates,now,Math.random,previousPicks,allocation,timeZone) as unknown as Prisma.InputJsonValue,
       }});
     }
     const activeIds=new Set(candidates.map(c=>c.id));

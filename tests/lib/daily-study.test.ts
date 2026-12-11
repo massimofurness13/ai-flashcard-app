@@ -95,7 +95,7 @@ describe("daily 120 with a 70:50 starting allocation",()=>{
  });
  it("gives one partial retention recall a next-session retry; a second moves it to learning",()=>{
   const partial={...card("partial","secure"),reviews:[{quality:2,reviewedAt:now},{quality:4,reviewedAt:new Date(0)}]};
-  const first=buildDailyPlan([...pool(150,100,0),partial],now);
+  const first=buildDailyPlan([...pool(150,100,0),partial],future);
   expect(first.find(p=>p.id==="partial")?.group).toBe("retention");
   partial.reviews=[{quality:2,reviewedAt:now},{quality:2,reviewedAt:new Date(0)}];
   expect(buildDailyPlan([partial],now)[0].group).toBe("practice");

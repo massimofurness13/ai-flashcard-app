@@ -12,11 +12,12 @@ export interface RecallState extends SM2State {
 export interface StudyCandidate extends SM2State {
   id: string;
   front: string;
+  deck?: { frontLanguageCode?: string | null; backLanguageCode?: string | null };
   tags: string | null;
   createdAt: Date;
   nextReviewAt: Date;
   recallStates: RecallState[];
-  reviews: { quality: number; reviewedAt: Date }[];
+  reviews: { quality: number; reviewedAt: Date; direction?: string | null }[];
 }
 export interface StudyPick { id: string; studyDirection: Direction; studyReason: string }
 const DAY = 86_400_000;
