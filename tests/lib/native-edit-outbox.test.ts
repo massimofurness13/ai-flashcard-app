@@ -1,5 +1,6 @@
 import {beforeEach,describe,it,expect,vi} from "vitest";
 import "fake-indexeddb/auto";
+import {setPackArchived} from "@/lib/archive-pack";
 import {saveLocalWrite,pendingMutations,flushMutations} from "../../mobile/offline-api";
 import {writeRecords,readRecord} from "@/lib/device-db";
 import {DEVICE_IDENTITY_KEY} from "@/lib/device-identity";
@@ -65,9 +66,17 @@ describe('local pack mutations',()=>{
  });
 });
 it('restores an archived pack into the offline home and study chooser',async()=>{
- await saveLocalWrite('/api/decks/d','PATCH',{archive:true});
- await writeRecords(owner,[{key:'query:/api/study-config',value:{decks:[]}}]);
- await saveLocalWrite('/api/decks/d','PATCH',{archive:false});
+ const transport = vi.spyOn(globalThis, 'fetch').mockImplementation((path, init) =>
+  saveLocalWrite(String(path), init!.method!, JSON.parse(String(init!.body)))
+ );
+ try {
+  await setPackArchived('d', true);
+  expect((await readRecord<{unfolderedDecks:unknown[]}>(owner,'query:/api/library'))?.value.unfolderedDecks).toEqual([]);
+  await writeRecords(owner,[{key:'query:/api/study-config',value:{decks:[]}}]);
+  await setPackArchived('d', false);
+ } finally {
+  transport.mockRestore();
+ }
  expect((await readRecord<{unfolderedDecks:{id:string}[]}>(owner,'query:/api/library'))?.value.unfolderedDecks.map(d=>d.id)).toEqual(['d']);
  expect((await readRecord<{decks:{id:string}[]}>(owner,'query:/api/study-config'))?.value.decks.map(d=>d.id)).toEqual(['d']);
 });

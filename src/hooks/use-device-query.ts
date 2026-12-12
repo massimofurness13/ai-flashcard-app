@@ -8,6 +8,15 @@ import {deviceQueryError,QueryRefreshError} from "@/lib/device-query-error";
 
 const memory = new Map<string, DeviceRecord<unknown>>();
 const requests = new Map<string, Promise<unknown>>();
+
+// A saved edit can change Home while only the pack screen is mounted.
+// Drop stale entries so the next visit reads the updated device record offline.
+if (typeof window !== "undefined") {
+  window.addEventListener("huella:device-saved", (event) => {
+    const detail = (event as CustomEvent<{ owner: string; url?: string }>).detail;
+    if (detail?.url) memory.delete(`${detail.owner}:${detail.url}`);
+  });
+}
 export function invalidateDeviceQueries() {
   window.dispatchEvent(new Event("huella:data-changed"));
 }
