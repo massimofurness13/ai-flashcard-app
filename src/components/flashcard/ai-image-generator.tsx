@@ -24,6 +24,7 @@ interface AiImageGeneratorProps {
    *  is what the feedback-for-regen flow reads to regenerate at the
    *  same quality level. */
   onImageGenerated: (url: string, tier: Tier) => void;
+  onPendingChange: (pending: boolean) => void;
   /** Legacy prop — no longer used for gating */
   isPro?: boolean;
 }
@@ -32,6 +33,7 @@ export function AiImageGenerator({
   front,
   back,
   onImageGenerated,
+  onPendingChange,
 }: AiImageGeneratorProps) {
   const [generatingTier, setGeneratingTier] = useState<Tier | null>(null);
   const [error, setError] = useState("");
@@ -44,6 +46,7 @@ export function AiImageGenerator({
       return;
     }
 
+    onPendingChange(true);
     setGeneratingTier(tier);
     setError("");
 
@@ -67,16 +70,19 @@ export function AiImageGenerator({
         return;
       }
 
-      if (data.imageUrl) {
+      if (typeof data.imageUrl === "string" && data.imageUrl) {
         onImageGenerated(data.imageUrl, tier);
         // Tell every mounted CreditBalance the user just spent some
         // credits, so the visible balance updates without a refresh.
         emitCreditsChanged();
+      } else {
+        setError("The image preview could not be opened.");
       }
     } catch {
       setError("Network error. Please try again.");
     } finally {
       setGeneratingTier(null);
+      onPendingChange(false);
     }
   }
 

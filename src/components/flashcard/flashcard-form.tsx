@@ -57,6 +57,9 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
     initialData?.imageTier ?? null
   );
   const [uploading, setUploading] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generatedPreview, setGeneratedPreview] = useState(false);
+  const imagePending = generating || uploading;
   const [saving, setSaving] = useState(false);
   // Visible save outcome — replaces the silent failure mode where a
   // non-OK API response would just turn the spinner off and leave the
@@ -95,6 +98,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (imagePending || saving) return;
     const field = document.activeElement;
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.blur();
     setSaving(true);
@@ -240,25 +244,28 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
        * when the card had no image, so a user with a generated image
        * had no way to ask for a different one without first removing
        * what they had. */}
-      <div>
-        <label className="text-sm font-medium mb-2 block">
+      <fieldset disabled={saving || uploading}>
+        <legend className="text-sm font-medium mb-2 block">
           Card Image (optional)
-        </label>
+        </legend>
 
         {imageUrl ? (
           <div className="space-y-3">
             <div className="relative inline-block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <DeviceImage
+                previewOnline={generatedPreview}
                 src={imageUrl}
                 alt="Card image"
                 className="w-40 h-40 object-cover rounded-lg border border-border"
               />
               <button
                 type="button"
+                disabled={generating || saving}
                 onClick={() => {
                   setImageUrl("");
                   setImageTier(null);
+                  setGeneratedPreview(false);
                 }}
                 className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold hover:opacity-80"
                 aria-label="Remove image"
@@ -268,7 +275,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
               {/* Feedback button only when (a) the card has a saved
                *  ID and (b) the current image came from AI. Uploads
                *  have no tier and no concept to "regenerate" against. */}
-              {mode === "edit" && initialData?.id && imageTier && (
+              {mode === "edit" && initialData?.id && imageTier && !generating && (
                 <ImageFeedbackButton
                   cardId={initialData.id}
                   onImageRegenerated={(url, tier) => {
@@ -286,12 +293,14 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
                * + tier picker; just feed it the current text + a
                * callback that swaps the imageUrl in place. */}
               <AiImageGenerator
+                onPendingChange={setGenerating}
                 front={front}
                 back={back}
                 currentImageUrl={imageUrl}
                 onImageGenerated={(url, tier) => {
                   setImageUrl(url);
                   setImageTier(tier);
+                  setGeneratedPreview(true);
                 }}
                 isPro={isPro}
               />
@@ -300,7 +309,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
         ) : (
           <div className="flex gap-3 items-start">
             <div
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => { if (!imagePending && !saving) fileInputRef.current?.click(); }}
               className="w-40 h-40 border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 hover:bg-accent/50 transition-colors"
             >
               {uploading ? (
@@ -318,11 +327,13 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
             <div className="flex flex-col gap-2 pt-1">
               <span className="text-xs text-muted-foreground">or</span>
               <AiImageGenerator
+                onPendingChange={setGenerating}
                 front={front}
                 back={back}
                 onImageGenerated={(url, tier) => {
                   setImageUrl(url);
                   setImageTier(tier);
+                  setGeneratedPreview(true);
                 }}
                 isPro={isPro}
               />
@@ -336,8 +347,11 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
           onChange={handleImageUpload}
           className="hidden"
         />
-      </div>
+      </fieldset>
 
+      {generatedPreview && !imagePending && imageUrl && (
+        <p role="status" className="text-sm text-muted-foreground">Image ready. {mode === "edit" ? "Save Changes" : "Add Card"} to keep it.</p>
+      )}
       {saveError && (
         <p className="text-sm text-destructive">{saveError}</p>
       )}
@@ -348,7 +362,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
       )}
 
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={!front.trim() || !back.trim() || saving}>
+        <Button type="submit" disabled={!front.trim() || !back.trim() || saving || imagePending}>
           {saving
             ? "Saving..."
             : mode === "edit"
@@ -359,7 +373,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
           <Button
             type="button"
             variant="secondary"
-            disabled={!front.trim() || !back.trim() || saving}
+            disabled={!front.trim() || !back.trim() || saving || imagePending}
             onClick={async () => {
               setSaving(true);
               setSaveError("");
