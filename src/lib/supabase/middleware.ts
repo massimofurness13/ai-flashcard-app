@@ -17,7 +17,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({request});
   }
   if (/^\/pdf\.worker\.\d+\.\d+\.\d+\.min\.mjs$/.test(path)
-      || ["/", "/study/session", "/study", "/stats", "/account", "/account/billing", "/account/downloads"].includes(path)
+      || ["/", "/study/session", "/study", "/stats", "/account", "/account/billing"].includes(path)
       || (path !== "/decks/new" && /^\/decks\/[^/]+$/.test(path))) return NextResponse.next({ request });
   let supabaseResponse = NextResponse.next({ request });
 

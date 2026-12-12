@@ -3,7 +3,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 const origin = "https://huella.test";
-const routes = ["/", "/study", "/study/session", "/account", "/account/downloads", "/stats", "/decks/offline"];
+const routes = ["/", "/study", "/study/session", "/account", "/stats", "/decks/offline"];
 const source = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
 type Key = string | { url: string };
 const key = (value: Key) => typeof value === "string" ? value : value.url;

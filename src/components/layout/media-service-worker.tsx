@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 // Keep aligned with the audited public documents in public/sw.js.
-const SHELL_ROUTES = new Set(["/", "/study", "/study/session", "/account", "/account/downloads", "/stats", "/decks/offline"]);
+const SHELL_ROUTES = new Set(["/", "/study", "/study/session", "/account", "/stats", "/decks/offline"]);
 
 export interface AppShellResult {
   type: "APP_SHELL_RESULT";

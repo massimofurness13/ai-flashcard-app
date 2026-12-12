@@ -95,7 +95,7 @@ it("refreshes remote pages once after an entire offline upload, not once per car
   expect(await listRecords(owner,"review:")).toHaveLength(0);
   const events=vi.mocked(window.dispatchEvent).mock.calls.map(([event])=>event.type);
   expect(events.filter(type=>type==="huella:data-changed")).toHaveLength(1);
-  expect(events.filter(type=>type==="huella:outbox").length).toBeGreaterThanOrEqual(2);
+  expect(events.filter(type=>type==="huella:outbox")).toHaveLength(1);
 });
 
 describe("review dependencies", () => {
@@ -135,4 +135,26 @@ describe("review dependencies", () => {
     expect(await listRecords(owner, "review:")).toHaveLength(0);
     expect(await listRecords(owner, "plan:")).toHaveLength(0);
   });
+});
+
+it("keeps unacknowledged ratings and finishes independent requests in a batch", async () => {
+  for (const id of ["first", "second", "third"]) {
+    await queueReview(id, 4, "front");
+    await flushReviews(owner);
+  }
+  let active = 0;
+  let peak = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_path, options) => {
+    active++;
+    peak = Math.max(peak, active);
+    await Promise.resolve();
+    active--;
+    if (JSON.parse(options.body).cardId === "second") throw Error("offline");
+    return Response.json({recorded:true});
+  }));
+  await flushReviews(owner);
+  expect(peak).toBe(3);
+  const remaining = await listRecords(owner, "review:");
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].value).toMatchObject({cardId:"second"});
 });

@@ -1,3 +1,4 @@
+import { toLocalDateKey } from "./timezone";
 import { deviceOwner } from "./device-media";
 import { readRecord, writeRecord, deleteRecord, listRecords } from "./device-db";
 import { downloadPack, isPackDownloaded } from "./offline-cache";
@@ -47,8 +48,9 @@ export function syncLibrary(owner: string, report: (status: LibrarySyncStatus)=>
     }
     // Keep an in-progress local sequence intact; a refresh must never reset it.
     try {
-      const pendingPlans = await listRecords(owner,"plan:");
-      if (!pendingPlans.length) {
+      // Only today's local plan can conflict with today's server selection.
+      const today = toLocalDateKey(new Date(), home.reviewTimeZone || "UTC");
+      if (!(await readRecord(owner, `plan:${today}`))) {
       const data = await query<SavedStudy>("/api/review?filter=daily&orientation=auto&limit=120");
       const saved = await readOfflineStudy(owner,"study:daily");
       if (!saved || saved.data.daily?.day !== data.daily?.day || (!saved.snapshot && !(await readRecord(owner,`plan:${data.daily?.day}`)))) await saveStudy(owner,"study:daily",data);

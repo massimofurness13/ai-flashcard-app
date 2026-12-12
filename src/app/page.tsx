@@ -11,5 +11,5 @@ export default function Home() {
   if (!ready) return <SavedDataState retry={refresh} />;
   if (!user || (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "landing")) return <LandingPage />;
   if (!data) return <SavedDataState error={error} retry={refresh} />;
-  return <>{error && <p role="status" className="mb-2 text-xs text-muted-foreground">{error}</p>}<HomePage {...data} /></>;
+  return <HomePage {...data} />;
 }

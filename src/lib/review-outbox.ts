@@ -70,26 +70,38 @@ export async function flushReviews(owner: string): Promise<void> {
           return !review.error && !blockedCards.has(review.cardId) && !waitingForCreation.has(review.cardId);
         });
         items.sort((a, b) => ((a.value as PendingReview).sequence ?? a.savedAt) - ((b.value as PendingReview).sequence ?? b.savedAt));
-        const item = items[0];
-        if (!item) break;
-        const response = await fetch("/api/review", { method: (item.value as PendingReview).operation === "undo" ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item.value), redirect: "error", signal: AbortSignal.timeout(15000) });
-        if (!response.ok) {
-          if ([400, 404, 409].includes(response.status)) {
-            const data = await response.json().catch(() => ({}));
-            await writeRecord(owner, item.key, { ...(item.value as PendingReview), error: data.error || "Review needs attention." });
-            continue;
-          }
-          break;
+        // Drain a backlog in small batches, with one operation per card.
+        // A rating, its undo and any correction must always arrive in order.
+        const batch = [];
+        const selected = new Set<string>();
+        for (const item of items) {
+          const review = item.value as PendingReview;
+          if (selected.has(review.cardId)) continue;
+          selected.add(review.cardId);
+          batch.push({ key: item.key, review });
+          if (batch.length === 3) break;
         }
-        // HTTP 200 alone is not proof of a saved review: an auth proxy or
-        // captive portal may have served HTML instead. Keep the durable
-        // event until the review API explicitly acknowledges it.
-        if (response.redirected) break;
-        const acknowledgement = await response.json();
-        if (acknowledgement?.recorded !== true) break;
-        await deleteRecord(owner, item.key);
-        acknowledged = true;
-        notify();
+        if (!batch.length || await deviceOwner() !== owner) break;
+        const results = await Promise.allSettled(batch.map(async ({ key, review }) => {
+          const response = await fetch("/api/review", {
+            method: review.operation === "undo" ? "DELETE" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(review),
+            redirect: "error",
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!response.ok) {
+            if (![400, 404, 409].includes(response.status)) return false;
+            const data = await response.json().catch(() => ({}));
+            await writeRecord(owner, key, { ...review, error: data.error || "Review needs attention." });
+            return true;
+          }
+          if (response.redirected || (await response.json())?.recorded !== true) return false;
+          await deleteRecord(owner, key);
+          acknowledged = true;
+          return true;
+        }));
+        if (results.some(result => result.status === "rejected" || !result.value)) break;
       }
     } catch { /* Keep every unacknowledged event for a later retry. */ }
     finally {
