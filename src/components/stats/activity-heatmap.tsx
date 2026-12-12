@@ -11,7 +11,7 @@ interface ActivityHeatmapProps {
 
 /**
  * GitHub-style contribution graph. Squares colored by review count.
- * 7 rows (days of week, Mon-Sun top to bottom), columns = weeks.
+ * 7 rows (days of week, Sun-Sat top to bottom), columns = weeks.
  */
 export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
   if (data.length === 0) {
@@ -66,70 +66,40 @@ export function ActivityHeatmap({ data }: ActivityHeatmapProps) {
     return "bg-primary";
   }
 
-  // Month labels along the top
-  const monthLabels: { col: number; label: string }[] = [];
-  let lastMonth = -1;
-  weeks.forEach((week, i) => {
-    const firstCell = week[0];
-    if (firstCell) {
-      const m = new Date(firstCell.date).getUTCMonth();
-      if (m !== lastMonth) {
-        monthLabels.push({
-          col: i,
-          label: new Date(firstCell.date).toLocaleString("en", { month: "short", timeZone: "UTC" }),
-        });
-        lastMonth = m;
-      }
-    }
-  });
-
+  // Every column shares the available width. Only label whole month
+  // boundaries with enough space before the next label or the right edge.
+  const tracks = { gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` };
   return (
-    <div className="space-y-2 overflow-x-auto">
-      {/* Month labels */}
-      <div className="flex text-[10px] text-muted-foreground gap-[3px] pl-6">
-        {weeks.map((_, i) => {
-          const label = monthLabels.find((m) => m.col === i);
+    <div className="mx-auto max-w-4xl space-y-2">
+      <div className="grid gap-px sm:gap-0.5 text-[10px] text-muted-foreground" style={tracks}>
+        {weeks.map(([first], index) => {
+          const date = new Date(first.date);
+          if (date.getUTCDate() > 7 || index > weeks.length - 4) return null;
+          const quarter = date.getUTCMonth() % 3 === 0 && index <= weeks.length - 7;
           return (
-            <div key={i} className="w-[11px] shrink-0">
-              {label ? label.label : ""}
-            </div>
+            <span key={first.date} className={quarter ? "" : "hidden sm:block"}
+              style={{ gridColumnStart: index + 1, gridRow: 1 }}>
+              {date.toLocaleString("en", { month: "short", timeZone: "UTC" })}
+            </span>
           );
         })}
       </div>
-
-      {/* Grid */}
-      <div className="flex gap-[3px]">
-        {/* Weekday labels */}
-        <div className="flex flex-col gap-[3px] text-[10px] text-muted-foreground w-5 shrink-0">
-          {["", "M", "", "W", "", "F", ""].map((d, i) => (
-            <div key={i} className="h-[11px] leading-[11px]">
-              {d}
-            </div>
-          ))}
-        </div>
-
-        {/* Columns */}
-        {weeks.map((week, wi) => (
-          <div key={wi} className="flex flex-col gap-[3px]">
-            {Array.from({ length: 7 }).map((_, di) => {
-              const cell = week[di];
-              if (!cell) {
-                return <div key={di} className="w-[11px] h-[11px]" />;
-              }
-              return (
-                <div
-                  key={di}
-                  className={`w-[11px] h-[11px] rounded-sm ${levelClass(cell.count)}`}
-                  title={`${cell.date}: ${cell.count ?? 0} reviews`}
-                />
-              );
-            })}
+      <div className="grid gap-px sm:gap-0.5" style={tracks}>
+        {weeks.map((week) => (
+          <div key={week[0].date} className="flex min-w-0 flex-col gap-px sm:gap-0.5">
+            {week.map(({ date, count }) => (
+              <div
+                key={date}
+                className={`w-full aspect-square rounded-[1px] sm:rounded-sm ${levelClass(count)}`}
+                title={count === null ? undefined : `${date}: ${count} reviews`}
+              />
+            ))}
           </div>
         ))}
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground pl-6 mt-2">
+      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground justify-end mt-2">
         <span>Less</span>
         <div className="w-[11px] h-[11px] rounded-sm bg-muted" />
         <div className="w-[11px] h-[11px] rounded-sm bg-primary/30" />

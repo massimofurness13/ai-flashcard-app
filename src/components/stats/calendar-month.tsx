@@ -55,7 +55,7 @@ export function CalendarMonth({ data, today }: CalendarMonthProps) {
   }
 
   return (
-    <div className="space-y-2">
+    <div className="mx-auto w-full max-w-[448px] space-y-2">
       <p className="text-sm font-medium">{monthName}</p>
       <div className="grid grid-cols-7 gap-1 text-[10px] text-muted-foreground text-center">
         {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
@@ -71,7 +71,7 @@ export function CalendarMonth({ data, today }: CalendarMonthProps) {
           return (
             <div
               key={cell.date}
-              className={`relative aspect-square rounded transition-colors ${cellBg(
+              className={`relative aspect-square min-h-8 rounded transition-colors ${cellBg(
                 cell.count
               )} ${isToday ? "ring-2 ring-primary" : ""}`}
               title={`${cell.date}: ${cell.count} review${cell.count === 1 ? "" : "s"}`}
@@ -89,7 +89,7 @@ export function CalendarMonth({ data, today }: CalendarMonthProps) {
                   centred and bold. Hidden on zero-activity days. */}
               {cell.count > 0 && (
                 <span
-                  className={`absolute inset-0 flex items-center justify-center text-sm font-semibold ${
+                  className={`absolute inset-x-0 top-3 bottom-0 flex items-center justify-center text-[12px] sm:text-sm font-semibold ${
                     strong ? "text-primary-foreground" : "text-foreground"
                   }`}
                 >
