@@ -109,6 +109,12 @@ async function save(url:string,method:string,input:unknown){
  const item:PendingMutation={...parsed.data,sequence:Math.max(Date.now(),...previous.map(p=>p.sequence+1))};
  const restored=operation.kind==="deck:update"&&operation.fields.archive===false?views.find(v=>v.deck.id===operation.id)?.deck:null;
  const updates:Array<{key:string;value:unknown;savedAt?:number}>=records.map(r=>({key:r.key,value:projectMutation(r.key.slice(6),restored?includeRestoredPack(r.key.slice(6),r.value,restored):r.value,[item]),savedAt:r.savedAt}));
+ // Archive and restore must acknowledge the new archivedAt from the saved pack.
+ if(operation.kind==="deck:update" && operation.fields.archive!==undefined){
+  const view=updates.find(update=>update.key===`query:/api/decks/${operation.id}/view`);
+  result=object(view?.value).deck;
+  if(!result)throw Error("This pack has not been saved on this device.");
+ }
  if(operation.kind==="deck:create"){
   updates.push({key:`query:/api/decks/${operation.id}/view`,value:{deck:result,isPro:false,canViewAiImages:true,learningLanguage:"es",overallGrade:"New",avgMastery:0,gradeDistribution:{A:0,B:0,C:0,D:0,F:0,New:0}}});
   const manifest=object((await readRecord(owner,"library:manifest"))?.value);updates.push({key:"library:manifest",value:{...manifest,deckIds:[...(manifest.deckIds||[]),operation.id]}});

@@ -3,7 +3,6 @@ import { currentReviewCount } from "@/lib/daily-study";
 import type { DailyStudySummary } from "@/lib/daily-study";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { CreateMenu } from "@/components/home/create-menu";
 import { FolderGroup } from "@/components/home/folder-group";
 import { DeckCard } from "@/components/deck/deck-card";
@@ -241,7 +240,6 @@ export function HomePage({
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <CreateMenu />
-            <Link href="/archive" className="text-sm underline">Archived packs</Link>
           </div>
         </div>
       </div>
@@ -341,7 +339,6 @@ export function HomePage({
                 </div>
               )}
             </div>
-            <Link href="/archive" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">Archived packs</Link>
           </section>
         )}
       {/* First-time celebration when user hits their daily goal */}
