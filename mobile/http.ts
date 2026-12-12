@@ -72,10 +72,10 @@ export function installApiTransport(token:()=>Promise<{accessToken:string;userId
    const saved=await cachedApi(path);if(saved!==undefined)return Response.json(saved);
   }
   const options=input instanceof Request?{method:input.method,body:["GET","HEAD"].includes(input.method)?undefined:await input.text(),signal:input.signal,...init}:{...init};
-  if(method!=="GET" && url.pathname!=="/api/images/generate-ai" && (url.pathname.startsWith("/api/images/") || ["/api/review","/api/offline/plans"].includes(url.pathname))){
+  if(method!=="GET" && url.pathname!=="/api/images/generate-ai" && url.pathname.startsWith("/api/images/")){
    await flushMutations(body=>remote("/api/offline/mutations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
    const owner=readDeviceIdentity(localStorage)?.id;
-   if(owner&&(await pendingMutations(owner)).some(p=>url.pathname.startsWith("/api/images/") || !["card:delete","deck:delete"].includes(p.operation.kind)))return Response.json({error:"Your changes are saved on this iPhone. Connect and finish syncing them before this operation can sync."},{status:503});
+   if(owner && (await pendingMutations(owner)).length)return Response.json({error:"Your changes are saved on this iPhone. Connect and finish syncing them before this operation can sync."},{status:503});
   }
   const response=await remote(path,options);
   if(method==="GET"&&response.ok&&response.headers.get("content-type")?.includes("application/json"))return Response.json(await projectPending(path,await response.json()),{status:response.status});

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ owner: vi.fn() }));
 vi.mock("@/lib/device-media", () => ({ deviceOwner: mock.owner }));
 import { queueReview, queueUndo, flushReviews } from "@/lib/review-outbox";
-import { listRecords } from "@/lib/device-db";
+import { listRecords, writeRecord, deleteRecord } from "@/lib/device-db";
 let owner: string;
 beforeEach(() => {
   owner = crypto.randomUUID(); mock.owner.mockResolvedValue(owner);
@@ -96,4 +96,43 @@ it("refreshes remote pages once after an entire offline upload, not once per car
   const events=vi.mocked(window.dispatchEvent).mock.calls.map(([event])=>event.type);
   expect(events.filter(type=>type==="huella:data-changed")).toHaveLength(1);
   expect(events.filter(type=>type==="huella:outbox").length).toBeGreaterThanOrEqual(2);
+});
+
+describe("review dependencies", () => {
+  it("uploads grades even if an image edit conflicts and the plan request fails", async () => {
+    await writeRecord(owner, "mutation:edit", {operation:{kind:"card:update",id:"first"},error:"Conflict"});
+    await writeRecord(owner, "plan:today", {picks:[{id:"first"}]});
+    await queueReview("first", 4, "front");
+    await flushReviews(owner);
+    const send = vi.fn(async (path: string) => {
+      if (path === "/api/offline/plans") throw new Error("Timed out");
+      return Response.json({recorded:true});
+    });
+    vi.stubGlobal("fetch", send);
+    await flushReviews(owner);
+    expect(await listRecords(owner, "review:")).toHaveLength(0);
+    expect(await listRecords(owner, "mutation:")).toHaveLength(1);
+    expect(await listRecords(owner, "plan:")).toHaveLength(1);
+  });
+
+  it.each(["card:create", "cards:create", "deck:create"])("defers only dependent grades and plans for %s", async kind => {
+    const operation = kind === "card:create" ? {kind,id:"new"} : {kind,cards:[{id:"new"}]};
+    await writeRecord(owner, "mutation:create", {operation});
+    await writeRecord(owner, "plan:today", {picks:[{id:"new"}]});
+    await queueReview("new", 4, "front");
+    await flushReviews(owner);
+    await queueReview("existing", 1, "back");
+    await flushReviews(owner);
+    const send = vi.fn(async () => Response.json({recorded:true}));
+    vi.stubGlobal("fetch", send);
+    await flushReviews(owner);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await listRecords(owner, "review:"))[0].value).toMatchObject({cardId:"new"});
+    expect(await listRecords(owner, "plan:")).toHaveLength(1);
+    await deleteRecord(owner, "mutation:create");
+    await flushReviews(owner);
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(await listRecords(owner, "review:")).toHaveLength(0);
+    expect(await listRecords(owner, "plan:")).toHaveLength(0);
+  });
 });

@@ -1,4 +1,5 @@
 import { deleteRecord, listRecords, writeRecord, writeRecords } from "@/lib/device-db";
+import type { OfflineMutation } from "./offline-mutation-schema";
 import { flushLocalPlans } from "./offline-plans";
 import { deviceOwner } from "@/lib/device-media";
 
@@ -33,6 +34,20 @@ export async function queueUndo(review: PendingReview, checkpoint?: ReviewCheckp
   notify();
   void flushReviews(owner);
 }
+async function pendingCardCreations(owner: string) {
+  // Only a card that has yet to be created remotely depends on an edit.
+  // A conflicting text/image edit must never stall an entire daily set.
+  const waitingForCreation = new Set<string>();
+  for (const record of await listRecords(owner, "mutation:")) {
+    const { operation } = record.value as OfflineMutation;
+    if (operation.kind === "card:create") waitingForCreation.add(operation.id);
+    if (operation.kind === "cards:create" || operation.kind === "deck:create") {
+      for (const card of operation.cards ?? []) waitingForCreation.add(card.id);
+    }
+  }
+  return waitingForCreation;
+}
+
 export async function flushReviews(owner: string): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   const existing = flushing.get(owner);
@@ -40,11 +55,20 @@ export async function flushReviews(owner: string): Promise<void> {
   const task = (async () => {
     let acknowledged = false;
     try {
-      await flushLocalPlans(owner);
+      try {
+        await flushLocalPlans(owner, await pendingCardCreations(owner));
+      } catch {
+        // A plan upload has its own durable retry. Independent grades can proceed.
+      }
       while (await deviceOwner() === owner) {
         const pending = await listRecords(owner, "review:");
+        if (!pending.length) break;
+        const waitingForCreation = await pendingCardCreations(owner);
         const blockedCards = new Set(pending.filter(r => (r.value as PendingReview).operation === "undo" && (r.value as PendingReview).error).map(r => (r.value as PendingReview).cardId));
-        const items = pending.filter(record => !(record.value as PendingReview).error && !blockedCards.has((record.value as PendingReview).cardId));
+        const items = pending.filter(record => {
+          const review = record.value as PendingReview;
+          return !review.error && !blockedCards.has(review.cardId) && !waitingForCreation.has(review.cardId);
+        });
         items.sort((a, b) => ((a.value as PendingReview).sequence ?? a.savedAt) - ((b.value as PendingReview).sequence ?? b.savedAt));
         const item = items[0];
         if (!item) break;
