@@ -5,7 +5,7 @@ vi.mock("@/lib/device-media",()=>({deviceOwner:m.owner}));
 vi.mock("@/lib/offline-cache",()=>({downloadPack:m.download,isPackDownloaded:m.ready}));
 vi.mock("@/lib/review-outbox",()=>({flushReviews:m.flush}));
 import {syncLibrary} from "@/lib/library-sync";
-import {readRecord} from "@/lib/device-db";
+import {readRecord,writeRecord} from "@/lib/device-db";
 let owner:string;
 beforeEach(()=>{
  vi.clearAllMocks();owner=crypto.randomUUID();m.owner.mockResolvedValue(owner);m.ready.mockResolvedValue(false);m.download.mockResolvedValue({mediaCount:1});m.flush.mockResolvedValue(undefined);
@@ -31,4 +31,11 @@ describe("automatic whole-library sync",()=>{
  it("stops on sign-out instead of downloading into the wrong account",async()=>{
   m.owner.mockResolvedValue("other");await expect(syncLibrary(owner,vi.fn())).rejects.toThrow("paused");expect(fetch).not.toHaveBeenCalled();expect(await readRecord(owner,"library:manifest")).toBeUndefined();
  });
+});
+
+it("continues preparing the daily set after a previous day's plan conflict", async () => {
+  await writeRecord(owner, "plan:2025-01-01", {error: "Different set"});
+  await syncLibrary(owner, vi.fn());
+  expect(await readRecord(owner, "study:daily")).toBeTruthy();
+  expect(await readRecord(owner, "plan:2025-01-01")).toBeTruthy();
 });

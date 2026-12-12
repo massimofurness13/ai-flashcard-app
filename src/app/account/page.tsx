@@ -19,7 +19,7 @@ import { SettingsSection } from "@/components/account/settings-section";
 export default function AccountPage() {
   const { theme, setTheme } = useTheme();
   const router = useRouter();
-  const { user, signOut } = useDeviceAccount();
+  const { user, signOut, reconnectRequired } = useDeviceAccount();
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [countDraft, setCountDraft] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
@@ -57,6 +57,7 @@ export default function AccountPage() {
       <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{name}</p><p className="truncate text-xs text-muted-foreground">{user.email}</p></div>
       <Button variant="ghost" size="sm" onClick={logout}>Sign out</Button>
     </div>}
+    {reconnectRequired && <Link className="text-sm underline" href="/auth/login">Sign in to resume syncing</Link>}
     {saveError && <p role="alert" className="text-sm text-destructive">Your device couldn’t save this setting. Check available storage and try again.</p>}
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <SettingsSection title="Study" summary="Session length, timers and card order">
@@ -89,7 +90,7 @@ export default function AccountPage() {
       </SettingsSection>
     </div>
     <div className="divide-y divide-border rounded-xl border border-border bg-card">
-      {[{ href: "/account/billing", label: "Plan & credits" }, { href: "/usage", label: "Credit usage" }, { href: "/account/downloads", label: "Device storage" }, { href: "/help", label: "Help & support" }].map(item => <Link key={item.href} href={item.href} className="flex min-h-12 items-center justify-between px-4 py-3 text-sm font-medium hover:bg-muted/40">{item.label}<span aria-hidden className="text-muted-foreground">›</span></Link>)}
+      {[{ href: "/account/billing", label: "Plan & credits" }, { href: "/usage", label: "Credit usage" }, { href: "/help", label: "Help & support" }].map(item => <Link key={item.href} href={item.href} className="flex min-h-12 items-center justify-between px-4 py-3 text-sm font-medium hover:bg-muted/40">{item.label}<span aria-hidden className="text-muted-foreground">›</span></Link>)}
     </div>
     <div className="overflow-hidden rounded-xl border border-border bg-card"><SettingsSection title="Delete account" summary="Permanently remove your account"><DangerZoneCard /></SettingsSection></div>
     <p className="text-center text-xs text-muted-foreground">Huella · build {process.env.NEXT_PUBLIC_BUILD_SHA}</p>

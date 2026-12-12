@@ -129,7 +129,7 @@ export function StatsClient() {
 
   return (
     <div className="space-y-3">
-      {!demo && saved.error && <p role="status" className="text-xs text-muted-foreground">{saved.error} <button className="underline" onClick={saved.refresh}>Try again</button></p>}
+      {!demo && saved.error && displayedPeriod !== period && <p role="status" className="text-xs text-muted-foreground">Couldn’t load this period. <button className="underline" onClick={saved.refresh}>Try again</button></p>}
       {!demo && !saved.error && displayedPeriod !== period && <p role="status" className="text-xs text-muted-foreground">Updating…</p>}
       {/* ── Header + period filter ─────────────────────────────── */}
       <div className="flex flex-wrap gap-2 items-center justify-between">

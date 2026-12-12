@@ -24,7 +24,7 @@ const SHELL_PREFIX = "huella-shell-v1-";
 const SHELL_POINTER = new URL("/__huella_shell__", self.location.origin).href;
 // These pages and their shared layout render NO account data on the server.
 // Re-audit before adding a route or moving personal data into server props.
-const SHELL_ROUTES = ["/", "/study", "/study/session", "/account", "/account/downloads", "/stats", "/decks/offline"];
+const SHELL_ROUTES = ["/", "/study", "/study/session", "/account", "/stats", "/decks/offline"];
 let preparingShell = null;
 function shellRoute(path) {
   if (SHELL_ROUTES.includes(path)) return path;

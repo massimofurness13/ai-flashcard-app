@@ -304,14 +304,14 @@ try{
   await page.getByText('2 / 3',{exact:true}).waitFor();
   check('current dated Home total restores after successful refresh');
   failPreparation=true;
-  await page.goto(origin+'/account/downloads',{waitUntil:'domcontentloaded'});
-  await page.getByRole('button',{name:'Sync now',exact:true}).click();
-  await page.getByText('Library saved · some files are still waiting to sync',{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>navigator.onLine),true);
-  check('online server failure preserves available library and reports partial sync');
+  await page.goto(origin+'/account',{waitUntil:'domcontentloaded'});
+  await pollRecords(r=>r.some(x=>x.key==='library:sync-status'&&x.value.phase==='paused'),60000);
+  assert.equal(await page.getByText('Device storage',{exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Sync now',exact:true}).count(),0);
+  check('online server failure preserves the available library without sync controls');
   failPreparation=false;
-  await page.getByRole('button',{name:'Sync now',exact:true}).click();
-  await page.getByText('Library saved on this device',{exact:true}).waitFor({timeout:60000});
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await pollRecords(r=>r.some(x=>x.key==='library:sync-status'&&x.value.phase==='ready'),60000);
   check('sync retry recovers without clearing study data');
 
 

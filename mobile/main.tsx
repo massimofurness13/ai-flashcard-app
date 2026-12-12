@@ -13,7 +13,6 @@ import Study from "@/app/study/page";
 import Session from "@/app/study/session/page";
 import Stats from "@/app/stats/page";
 import Account from "@/app/account/page";
-import Downloads from "@/app/account/downloads/page";
 import Login from "@/app/auth/login/page";
 import Signup from "@/app/auth/signup/page";
 import Practice from "@/app/study/needs-practice/page";
@@ -25,7 +24,7 @@ import Updates from "@/app/updates/page";
 import CheckoutDone from "@/app/checkout/done/page";
 import CheckoutCancelled from "@/app/checkout/cancelled/page";
 import Help from "@/app/help/page";
-import {Archive,Usage,SyncState} from "./saved-pages";
+import {Archive,Usage} from "./saved-pages";
 import Billing from "@/app/account/billing/page";
 import Pricing from "@/app/pricing/page";
 import {GenerateClient} from "@/app/generate/generate-client";
@@ -82,7 +81,7 @@ function Routes(){
  if(path==="/pricing")return <Pricing/>;
  if(path==="/generate")return <Creation mode="generate"/>;
  if(path==="/import")return <Creation mode="import"/>;
- if(path==="/account/downloads")return <Downloads/>;
+ if(path==="/account/downloads")return <Account/>;
  if(path==="/decks/new")return <DeckForm mode="create"/>;
  const deck=path.match(/^\/decks\/([^/]+)/)?.[1];
  if(deck)return <Pack key={path} deckId={deck} path={path}/>;
@@ -93,6 +92,6 @@ class Boundary extends Component<{children:ReactNode},{failed:boolean}>{
  render(){return this.state.failed?<div role="alert" className="p-6"><h1>Huella couldn’t open this screen</h1><p>Your saved work has not been cleared.</p><button onClick={()=>location.reload()}>Reopen app</button></div>:this.props.children;}
 }
 const root=createRoot(document.getElementById("root")!);
-function renderApp(){root.render(<Boundary><ThemeProvider attribute="class" defaultTheme="system" enableSystem><DeviceProvider><NativeAppearance/><FontSizeInit/><Navbar/><OfflineStudyProvider/><SyncState/><main className="app-content flex-1"><div className="mx-auto max-w-7xl px-4 py-6"><Suspense fallback={<p>Opening…</p>}><Routes/></Suspense></div></main><MobileNav/></DeviceProvider></ThemeProvider></Boundary>);}
+function renderApp(){root.render(<Boundary><ThemeProvider attribute="class" defaultTheme="system" enableSystem><DeviceProvider><NativeAppearance/><FontSizeInit/><Navbar/><OfflineStudyProvider/><main className="app-content flex-1"><div className="mx-auto max-w-7xl px-4 py-6"><Suspense fallback={<p>Opening…</p>}><Routes/></Suspense></div></main><MobileNav/></DeviceProvider></ThemeProvider></Boundary>);}
 if(isNativeDevice())root.render(<NativeStartup onReady={renderApp}/>);
 else renderApp();
