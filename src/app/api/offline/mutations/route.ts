@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
-import { offlineMutationSchema,changedElsewhere } from "@/lib/offline-mutation-schema";
+import { offlineMutationSchema,changedElsewhere,mergeCardEdit } from "@/lib/offline-mutation-schema";
 import type { Prisma } from "@/generated/prisma/client";
 class MutationError extends Error {constructor(message:string,public status:number){super(message);}}
 const jsonValue=(value:unknown):Prisma.InputJsonValue=>JSON.parse(JSON.stringify(value));
@@ -22,8 +22,18 @@ export async function POST(request:Request){
     const change=op as Extract<typeof op,{kind:"card:update"|"card:delete"}>;
     const card=await tx.card.findUnique({where:{id:change.id},include:{deck:{select:{userId:true}}}});
     if(!card||card.deck.userId!==owner)throw new MutationError("Card not found",404);
-    if(changedElsewhere(card,change.base))throw new MutationError("This card was changed on another device. Your local edit is retained.",409);
-    result=change.kind==="card:delete"?(await tx.card.delete({where:{id:change.id}}),{id:change.id,deleted:true}):await tx.card.update({where:{id:change.id},data:change.fields});
+    const conflict = "This card was changed on another device. Your local edit is retained.";
+    if (change.kind === "card:delete") {
+      if (changedElsewhere(card, change.base)) throw new MutationError(conflict, 409);
+      await tx.card.delete({where:{id:change.id}});
+      result = {id:change.id, deleted:true};
+    } else {
+      const patch = mergeCardEdit(card, change);
+      if (!patch) throw new MutationError(conflict, 409);
+      result = Object.keys(patch).length
+        ? await tx.card.update({where:{id:change.id}, data:patch})
+        : {id:change.id};
+    }
    }else if(op.kind==="cards:create"){
     if(!await tx.deck.findFirst({where:{id:op.deckId,userId:owner}}))throw new MutationError("Pack not found",404);
     const position=await tx.card.aggregate({where:{deckId:op.deckId},_max:{position:true}});

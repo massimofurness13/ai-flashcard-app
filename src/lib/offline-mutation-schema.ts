@@ -18,3 +18,25 @@ export const offlineMutationSchema=z.object({eventId:z.string().uuid(),operation
 ])}).strict();
 export type OfflineMutation=z.infer<typeof offlineMutationSchema>;
 export function changedElsewhere(current:Record<string,unknown>,base:Record<string,unknown>){return Object.entries(base).some(([key,value])=>(current[key]??null)!==value);}
+
+type CardUpdate = Extract<OfflineMutation["operation"], {kind: "card:update"}>;
+
+/** The phone sends the entire form, including fields the learner never touched.
+ * Merge only actual edits. Keep the URL and its generation tier together. */
+export function mergeCardEdit(current: Record<string, unknown>, change: CardUpdate) {
+  const { fields, base } = change;
+  const patch: CardUpdate["fields"] = {};
+  const groups = [["front"], ["back"], ["tags"], ["hint"], ["imageUrl", "imageTier"]] as const;
+  for (const group of groups) {
+    const keys = group.filter(key => Object.hasOwn(fields, key));
+    if (!keys.length) continue;
+    const unchanged = keys.every(key => Object.hasOwn(base, key) && fields[key] === base[key]);
+    const applied = keys.every(key => fields[key] === (current[key] ?? null));
+    if (unchanged || applied) continue;
+    if (keys.some(key => !Object.hasOwn(base, key) || base[key] !== (current[key] ?? null))) {
+      return null;
+    }
+    for (const key of keys) Object.assign(patch, { [key]: fields[key] });
+  }
+  return patch;
+}
