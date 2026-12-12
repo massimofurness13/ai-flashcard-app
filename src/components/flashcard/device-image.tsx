@@ -3,7 +3,7 @@ import { useEffect, useState, type ImgHTMLAttributes } from "react";
 import { useDeviceAccount } from "@/components/layout/device-provider";
 import { downloadMedia, savedMedia, validMediaUrl } from "@/lib/device-media";
 
-export function DeviceImage({ src, alt, ...props }: ImgHTMLAttributes<HTMLImageElement> & { src: string }) {
+export function DeviceImage({ src, alt, previewOnline = false, ...props }: ImgHTMLAttributes<HTMLImageElement> & { src: string; previewOnline?: boolean }) {
   const { user } = useDeviceAccount();
   const [resolved, setResolved] = useState<{ key: string; url: string }>();
   const key = `${user?.id}:${src}`;
@@ -25,5 +25,5 @@ export function DeviceImage({ src, alt, ...props }: ImgHTMLAttributes<HTMLImageE
   }, [user, src, key]);
   // A new file remains viewable even if the device has no space to save it.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img {...props} src={resolved?.key === key ? resolved.url : !user || !validMediaUrl(src) ? src : undefined} alt={alt ?? ""} />;
+  return <img {...props} src={resolved?.key === key ? resolved.url : previewOnline || !user || !validMediaUrl(src) ? src : undefined} alt={alt ?? ""} />;
 }
