@@ -72,22 +72,20 @@ async function validateImage(client: Anthropic, bytes: Buffer, meaning: string):
 }
 
 async function generateViaFal(
-  prompt: string,
-  tier: ImageTier
+  prompt: string
 ): Promise<{ bytes: Buffer; ext: string }> {
   const apiKey = process.env.FAL_KEY;
   if (!apiKey) throw new Error("FAL_KEY is not set");
 
   fal.config({ credentials: apiKey });
 
-  const quick = tier === "quick";
-  const endpoint = quick ? "fal-ai/flux-2/klein/9b" : "fal-ai/flux-2";
-  const size = quick ? 768 : 1024;
+  const endpoint = "fal-ai/flux-2";
+  const size = 1024;
   const input = {
     prompt,
     image_size: { width: size, height: size },
     num_images: 1,
-    output_format: "png",
+    output_format: "png" as const,
     enable_safety_checker: true,
   };
   const result = await fal.subscribe(endpoint, { input });
@@ -133,19 +131,18 @@ async function uploadBytes(
 export async function generateAndUploadImage(
   userId: string,
   front: string,
-  back: string,
-  tier: ImageTier = "quick"
+  back: string
 ): Promise<string> {
   const client = imageReviewer();
   const scene = await describeScene(client, front, back);
-  return generateCheckedScene(client, userId, scene, JSON.stringify({front, back}), tier);
+  return generateCheckedScene(client, userId, scene, JSON.stringify({front, back}));
 }
 
-async function generateCheckedScene(client: Anthropic, userId: string, scene: string, meaning: string, tier: ImageTier) {
+async function generateCheckedScene(client: Anthropic, userId: string, scene: string, meaning: string) {
   let description = scene;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const { bytes, ext } = await generateViaFal(`A single wordless illustration. ${description}`, tier);
+      const { bytes, ext } = await generateViaFal(`A single wordless illustration. ${description}`);
       const correction = await validateImage(client, bytes, meaning);
       if (correction !== null) {
         description = `${scene} ${correction}`;
@@ -162,8 +159,7 @@ async function generateCheckedScene(client: Anthropic, userId: string, scene: st
 export async function generateAndUploadFromPrompt(
   userId: string,
   prompt: string,
-  tier: ImageTier = "quick",
   meaning: string = prompt,
 ): Promise<string> {
-  return generateCheckedScene(imageReviewer(), userId, prompt, meaning, tier);
+  return generateCheckedScene(imageReviewer(), userId, prompt, meaning);
 }

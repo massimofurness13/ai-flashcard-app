@@ -77,8 +77,6 @@ export function ImageQuotaCard() {
       ? Math.min((quota.monthlyUsed / quota.monthlyLimit) * 100, 100)
       : 0;
   const totalCredits = quota.monthlyRemaining + quota.credits;
-  const quickCount = totalCredits;
-  const premiumCount = Math.floor(totalCredits / 5);
 
   return (
     <Card>
@@ -109,11 +107,7 @@ export function ImageQuotaCard() {
             <p className="text-xs text-muted-foreground">
               Enough for{" "}
               <span className="text-foreground font-medium">
-                ~{premiumCount.toLocaleString()} Premium
-              </span>{" "}
-              or{" "}
-              <span className="text-foreground font-medium">
-                {quickCount.toLocaleString()} Quick
+                {totalCredits.toLocaleString()} Premium
               </span>{" "}
               images
               {quota.credits > 0 && (

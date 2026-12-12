@@ -54,6 +54,32 @@ describe("retained image access", () => {
     expect(quota.canViewAiImages).toBe(true);
   });
 
+  it.each([
+    ["2026-11-01", "2026-12-20", 500, 315],
+    ["2026-11-01", "2027-01-20", 100, 0],
+    ["2026-12-13", "2027-01-10", 100, 0],
+    ["2026-11-01", "2026-12-13", 100, 100],
+  ] as const)("computes the monthly grant for subscription %s and reset %s", async (created, end, limit, remaining) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-15T12:00:00Z"));
+      db.subscription.findUnique.mockResolvedValue({
+        status: "active", plan: "monthly", createdAt: new Date(created),
+        currentPeriodEnd: new Date("2027-02-01"),
+      });
+      db.user.findUnique.mockResolvedValue({
+        createdAt: new Date(created), monthlyImagesUsed: 185,
+        monthlyImagesResetAt: new Date(end), imageCredits: 37, lifetimeFreeImagesUsed: 25,
+      });
+      expect(await getQuotaState("user-1")).toMatchObject({
+        monthlyLimit: limit, monthlyRemaining: remaining, credits: 37,
+        totalRemaining: remaining + 37,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not grant viewing access for a missing account", async () => {
     db.user.findUnique.mockResolvedValue(null);
     expect(await canViewAiImages("missing")).toBe(false);

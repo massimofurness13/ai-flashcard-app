@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
-import { type ImageTier } from "@/lib/image-gen";
 import { getQuotaState, TIER_COSTS } from "@/lib/image-quota";
 import { processQueue } from "@/app/api/cron/process-image-queue/route";
 
@@ -20,8 +19,7 @@ export const maxDuration = 60;
  *
  * This route now:
  *   1. Validates auth, Pro status, and deck ownership.
- *   2. Sets imageTier on each pending card so the worker honours the
- *      user's quick/premium mix.
+ *   2. Requests Premium artwork for the selected cards.
  *   3. Affordability check — caps the queue at what the user can pay for.
  *   4. Runs ONE inline batch (best-effort) so the first few images
  *      appear immediately rather than waiting for the next cron tick.
@@ -45,13 +43,6 @@ export async function POST(request: Request) {
       (!Number.isInteger(maxImages) || maxImages < 1 || maxImages > 500)) {
     return NextResponse.json({ error: "maxImages must be between 1 and 500" }, { status: 400 });
   }
-  const tier: ImageTier = body.tier === "premium" ? "premium" : "quick";
-  const premiumCountRaw = Number(body.premiumCount);
-  const premiumCount =
-    Number.isFinite(premiumCountRaw) && premiumCountRaw > 0
-      ? Math.floor(premiumCountRaw)
-      : 0;
-
   if (!deckId || typeof deckId !== "string") {
     return NextResponse.json({ error: "deckId is required" }, { status: 400 });
   }
@@ -64,8 +55,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Deck not found" }, { status: 404 });
   }
 
-  // Pull the pending cards in deterministic order so positional tier
-  // assignment (first N premium, rest quick) is stable across calls.
+  // Use a stable order for capped and repeated requests.
   const eligible = {
     imageUrl: null,
     AND: [
@@ -88,20 +78,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ queued: 0, message: "No new images to queue. Requested images may already be processing." });
   }
 
-  // Affordability: walk the assignments in user-intent order, drop the
-  // tail we can't pay for. Premium is 5x quick, so order matters.
   const quota = await getQuotaState(auth.userId);
-  let remaining = quota.totalRemaining;
-  const affordable: { id: string; tier: ImageTier }[] = [];
-  for (let i = 0; i < cards.length; i++) {
-    if (maxImages !== undefined && affordable.length >= maxImages) break;
-    const cardTier: ImageTier =
-      premiumCount > 0 && i < premiumCount ? "premium" : tier;
-    const cost = TIER_COSTS[cardTier];
-    if (remaining < cost) break;
-    remaining -= cost;
-    affordable.push({ id: cards[i].id, tier: cardTier });
-  }
+  const budget = Math.floor(quota.totalRemaining / TIER_COSTS.premium);
+  const affordable = cards.slice(0, Math.min(budget, maxImages ?? cards.length));
 
   if (affordable.length === 0) {
     return NextResponse.json(
@@ -118,7 +97,7 @@ export async function POST(request: Request) {
   // a previously-failed card (imageGenAttempts at max) gets another
   // shot when the user explicitly re-triggers generation.
   const results = await Promise.all(
-    affordable.map(({ id, tier: t }) =>
+    affordable.map(({ id }) =>
       prisma.card.updateMany({
         // Recheck eligibility atomically. A concurrent request may already
         // have queued or claimed this card since the read above.
@@ -126,7 +105,7 @@ export async function POST(request: Request) {
           id, deckId, ...eligible,
         },
         data: {
-          imageTier: t,
+          imageTier: "premium",
           imageGenAttempts: 0,
           imageGenError: null,
           imageGenLockedAt: null,
@@ -157,8 +136,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     queued,
     total: cards.length,
-    premiumCount: affordable.reduce((count, card, index) =>
-      count + (card.tier === "premium" ? results[index].count : 0), 0),
+    premiumCount: queued,
     message:
       skipped > 0
         ? `Queued ${queued} images. ${skipped} cards were outside this request or credit budget.`

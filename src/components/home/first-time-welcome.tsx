@@ -579,15 +579,7 @@ function OfferStep({
             </div>
           )}
 
-          <p className="mt-5 text-[11px] text-muted-foreground leading-relaxed">
-            We&apos;ve mixed{" "}
-            <span className="text-foreground font-medium">Quick ✨</span>{" "}
-            and{" "}
-            <span className="text-foreground font-medium">Premium 🎨</span>{" "}
-            illustrations in this pack so you can see the difference between
-            the two AI tiers as you study. Premium is what we&apos;d
-            recommend for the cards you really want to remember.
-          </p>
+
         </div>
 
         {error && <p className="mt-4 text-sm text-destructive">{error}</p>}

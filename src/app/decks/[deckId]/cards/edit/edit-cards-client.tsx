@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { ImageTierSlider } from "@/components/generate/image-tier-slider";
+import { ImageGenerationBudget } from "@/components/generate/image-generation-budget";
 import { QuotaExceededDialog } from "@/components/subscription/quota-exceeded-dialog";
 import {
   CreditBalance,
@@ -17,8 +17,7 @@ import {
   emitCreditsChanged,
 } from "@/components/subscription/credit-balance";
 
-const QUICK_COST = 1;
-const PREMIUM_COST = 5;
+const PREMIUM_COST = 1;
 
 interface CardData {
   id: string;
@@ -58,7 +57,6 @@ export function EditCardsClient({
 }: EditCardsClientProps) {
   const router = useRouter();
   const [cards, setCards] = useState<CardData[]>(initialCards);
-  const [premiumCount, setPremiumCount] = useState(0);
   const [savingMap, setSavingMap] = useState<Record<string, "saving" | "saved" | "error" | undefined>>({});
   const [pendingImages, setPendingImages] = useState<Set<string>>(new Set());
   // Per-card error message for image / delete operations. Cleared
@@ -181,11 +179,12 @@ export function EditCardsClient({
    * server returns 402 (race condition — two tabs or background gen
    * spent credits in between), we still surface the quota dialog.
    */
-  async function regenerateImage(id: string, tier: "quick" | "premium") {
+  async function regenerateImage(id: string) {
     const card = cards.find((c) => c.id === id);
     if (!card) return;
 
-    const cost = tier === "premium" ? PREMIUM_COST : QUICK_COST;
+    const tier = "premium";
+    const cost = PREMIUM_COST;
     // Pre-flight: if quota state says we don't have it, open the
     // top-up dialog and bail before burning a request.
     if (quota && quota.totalRemaining < cost) {
@@ -330,7 +329,7 @@ export function EditCardsClient({
    *  route with the chosen premium count, then navigates to the deck
    *  view (?generating=true) so the polling banner picks up images
    *  as they roll in. */
-  async function generateMissingImages() {
+  async function generateMissingImages(maxImages: number) {
     setBulkGenLoading(true);
     setBulkGenError("");
     try {
@@ -339,7 +338,7 @@ export function EditCardsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           deckId,
-          premiumCount,
+          maxImages,
         }),
       });
       const data = await res.json();
@@ -440,10 +439,8 @@ export function EditCardsClient({
       {/* Bulk image generation slider — only when there are cards
        * without images AND the user is Pro. */}
       {cardsWithoutImages > 0 && isPro && (
-        <ImageTierSlider
+        <ImageGenerationBudget
           total={cardsWithoutImages}
-          premiumCount={Math.min(premiumCount, cardsWithoutImages)}
-          onChange={setPremiumCount}
           onGenerate={generateMissingImages}
         />
       )}
@@ -537,19 +534,10 @@ export function EditCardsClient({
                           variant="ghost"
                           size="sm"
                           className="text-xs"
-                          onClick={() => regenerateImage(card.id, "quick")}
-                          title={`Quick regenerate · ${QUICK_COST} credit`}
+                          onClick={() => regenerateImage(card.id)}
+                          title={`Premium regenerate · ${PREMIUM_COST} credit`}
                         >
-                          ✨ Quick · {QUICK_COST}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs"
-                          onClick={() => regenerateImage(card.id, "premium")}
-                          title={`Premium regenerate · ${PREMIUM_COST} credits`}
-                        >
-                          🎨 Premium · {PREMIUM_COST}
+                          🎨 Premium · {PREMIUM_COST} credit
                         </Button>
                         <Button
                           variant="ghost"
@@ -575,19 +563,10 @@ export function EditCardsClient({
                         variant="outline"
                         size="sm"
                         className="text-xs"
-                        onClick={() => regenerateImage(card.id, "quick")}
-                        title={`Quick image · ${QUICK_COST} credit`}
+                        onClick={() => regenerateImage(card.id)}
+                        title={`Premium image · ${PREMIUM_COST} credit`}
                       >
-                        ✨ Quick · {QUICK_COST}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-xs"
-                        onClick={() => regenerateImage(card.id, "premium")}
-                        title={`Premium image · ${PREMIUM_COST} credits`}
-                      >
-                        🎨 Premium · {PREMIUM_COST}
+                        🎨 Premium · {PREMIUM_COST} credit
                       </Button>
                       <Button
                         variant="outline"

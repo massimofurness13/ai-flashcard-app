@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const tier: ImageTier = card.imageTier === "quick" ? "quick" : "premium";
+  const tier: ImageTier = "premium";
 
   // Always log the feedback — even if the user has already used their
   // free regen for this card. The data is what matters for tuning.
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       cardFront: card.front,
       cardBack: card.back,
       imageUrl: card.imageUrl,
-      imageTier: tier,
+      imageTier: card.imageTier ?? "premium",
       feedback,
     },
   });
@@ -101,12 +101,11 @@ export async function POST(request: Request) {
     const newImageUrl = await generateAndUploadImage(
       auth.userId,
       card.front,
-      card.back,
-      tier
+      card.back
     );
     await prisma.card.update({
       where: { id: card.id },
-      data: { imageUrl: newImageUrl, freeImageRegenUsed: true },
+      data: { imageUrl: newImageUrl, imageTier: tier, freeImageRegenUsed: true },
     });
     return NextResponse.json({
       regenerated: true,

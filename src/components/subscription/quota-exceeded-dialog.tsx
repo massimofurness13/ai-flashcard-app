@@ -16,15 +16,6 @@ interface CreditBundle {
   priceCents: number;
   label: string;
   perCredit: string;
-  /** Plain-English "what you get" line. Premium images cost 5 credits
-   *  each; we estimate against packs of 50 cards (a sensible "starter
-   *  deck" size — bigger than a study session, smaller than a full
-   *  language unit). So:
-   *    500   →  100 premium  ≈  2 packs of 50
-   *    1500  →  300 premium  ≈  6 packs of 50
-   *    5000  → 1000 premium  ≈ 20 packs of 50
-   *  Helps users translate an abstract credit number into "what does
-   *  this actually buy me". */
   affords: string;
   popular?: boolean;
 }
@@ -36,7 +27,7 @@ export const CREDIT_BUNDLES: CreditBundle[] = [
     priceCents: 499,
     label: "$4.99",
     perCredit: "1¢",
-    affords: "≈ 100 premium images — about 2 illustrated packs.",
+    affords: "500 Premium images.",
   },
   {
     id: "1500",
@@ -44,7 +35,7 @@ export const CREDIT_BUNDLES: CreditBundle[] = [
     priceCents: 1199,
     label: "$11.99",
     perCredit: "0.8¢",
-    affords: "≈ 300 premium images — about 6 illustrated packs.",
+    affords: "1,500 Premium images.",
     popular: true,
   },
   {
@@ -53,7 +44,7 @@ export const CREDIT_BUNDLES: CreditBundle[] = [
     priceCents: 3499,
     label: "$34.99",
     perCredit: "0.7¢",
-    affords: "≈ 1,000 premium images — about 20 illustrated packs.",
+    affords: "5,000 Premium images.",
   },
 ];
 
@@ -156,8 +147,7 @@ export function QuotaExceededDialog({ open, quota, onClose }: QuotaExceededDialo
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    {bundle.amount.toLocaleString()} Quick ✨ images, or{" "}
-                    {Math.floor(bundle.amount / 5).toLocaleString()} Premium 🎨 images
+                    {bundle.amount.toLocaleString()} Premium images
                   </p>
                 </div>
                 <div className="text-right">
