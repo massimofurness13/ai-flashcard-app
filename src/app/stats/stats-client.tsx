@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
+import { RecentActivity } from "@/components/stats/recent-activity";
 import { GradeHistogram } from "@/components/stats/grade-histogram";
 import { CalendarMonth } from "@/components/stats/calendar-month";
 import { MetricTile } from "@/components/stats/metric-tile";
@@ -75,7 +76,7 @@ export function StatsClient() {
   const displayedPeriod = demo || saved.data ? period : fallback?.period ?? period;
 
   const periodControls = (
-        <div className="flex gap-1">
+        <div className="flex max-w-full flex-wrap gap-1">
           {[
             { label: "7 days", value: 7 },
             { label: "30 days", value: 30 },
@@ -85,6 +86,7 @@ export function StatsClient() {
               key={opt.value}
               variant={displayedPeriod === opt.value ? "default" : "outline"}
               size="sm"
+              aria-pressed={displayedPeriod === opt.value}
               onClick={() => {
                 if (stats && user) setPrevious({ owner: user.id, period: displayedPeriod, data: stats });
                 setPeriod(opt.value);
@@ -117,7 +119,6 @@ export function StatsClient() {
     );
   }
 
-  const maxCount = Math.max(...stats.dailyCounts.map((d) => d.count), 1);
   const successRateTone =
     stats.totalReviews === 0
       ? "default"
@@ -157,7 +158,7 @@ export function StatsClient() {
       </div>
 
       {/* ── Six metric tiles ───────────────────────────────────── */}
-      <div className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+      <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 lg:grid-cols-6">
         <MetricTile
           label="Goal days · 30d"
           value={
@@ -196,105 +197,50 @@ export function StatsClient() {
       </div>
 
       {/* ── Calendar (this month) + recent activity bar chart ──── */}
-      <div className="grid gap-4 lg:grid-cols-[2fr_3fr]">
-        <div className="rounded-2xl border border-border bg-card p-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-5">
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-3">
             This month
           </p>
           <CalendarMonth data={stats.calendarMonth} today={stats.dailyCounts.at(-1)?.date} />
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5">
-          <div className="flex items-baseline justify-between mb-3">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-1 mb-3">
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              Recent activity · {displayedPeriod} days
+              {displayedPeriod === 365 ? "Monthly" : displayedPeriod === 30 ? "Weekly" : "Daily"} reviews · {displayedPeriod} days
             </p>
             <p className="text-[10px] text-muted-foreground/70">
               {stats.cardsReviewedInPeriod.toLocaleString()} reviews
             </p>
           </div>
-          {stats.dailyCounts.length > 0 ? (
-            <div className="flex items-end gap-1 h-40">
-              {stats.dailyCounts.map((day) => {
-                const barMaxPx = 136;
-                const heightPx =
-                  day.count > 0
-                    ? Math.max(Math.round((day.count / maxCount) * barMaxPx), 8)
-                    : 5;
-                // A date key is a calendar label, not an instant in UTC.
-                const date = new Date(`${day.date}T12:00:00`);
-                const isShortPeriod = stats.dailyCounts.length <= 14;
-                const label = isShortPeriod
-                  ? date.toLocaleDateString("en", { weekday: "short" })[0]
-                  : `${date.getDate()}`;
-                return (
-                  <div
-                    key={day.date}
-                    className="flex-1 flex flex-col items-center gap-1.5 min-w-0"
-                  >
-                    {/* Actual card count above each bar. Shown for the
-                        shorter periods (≤14 days) where bars are wide
-                        enough to read; on the 30/365-day views the bars
-                        are too thin, so the count stays in the tooltip. */}
-                    <span
-                      className={`text-[10px] font-medium leading-none h-3 ${
-                        isShortPeriod && day.count > 0
-                          ? "text-foreground"
-                          : "text-transparent"
-                      }`}
-                    >
-                      {day.count > 0 ? day.count : ""}
-                    </span>
-                    <div
-                      className={`w-full rounded-t-md transition-all duration-500 ${
-                        day.count > 0
-                          ? "bg-gradient-to-t from-primary/80 to-primary"
-                          : "bg-muted/60"
-                      }`}
-                      style={{ height: `${heightPx}px` }}
-                      title={`${date.toLocaleDateString("en", {
-                        month: "short",
-                        day: "numeric",
-                      })}: ${day.count} review${day.count === 1 ? "" : "s"}`}
-                    />
-                    <span className="text-[10px] text-muted-foreground truncate w-full text-center">
-                      {label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="text-muted-foreground text-sm text-center py-12">
-              No review activity yet.
-            </p>
-          )}
+          <RecentActivity days={stats.dailyCounts} period={displayedPeriod} />
         </div>
       </div>
 
       {/* ── 365-day heatmap (full width) ───────────────────────── */}
-      <div className="rounded-2xl border border-border bg-card p-5">
-        <div className="flex items-baseline justify-between mb-3">
+      <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-1 mb-3">
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
             Last 365 days
           </p>
           <p className="text-[10px] text-muted-foreground/70">
-            {stats.heatmapData.filter(day => day.count > 0).length} active days in the last year
+            {stats.heatmapData.filter(day => day.count > 0).length} active days
           </p>
         </div>
         <ActivityHeatmap data={stats.heatmapData} />
       </div>
 
       {/* ── Grade distribution + Pack mastery side by side ─────── */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-card p-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-5">
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-4">
             Grade distribution
           </p>
           <GradeHistogram histogram={stats.gradeHistogram} />
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-5">
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-4">
             Pack mastery
           </p>
