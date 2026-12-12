@@ -49,7 +49,7 @@ class PlaceholderImageGenerator implements ImageGenerator {
 class FalImageGenerator implements ImageGenerator {
   async generate(prompt: string, userId?: string): Promise<ImageGenerationResult> {
     const uid = userId || "anonymous";
-    const imageUrl = await generateAndUploadFromPrompt(uid, prompt, "quick");
+    const imageUrl = await generateAndUploadFromPrompt(uid, prompt);
     return { imageUrl, isPlaceholder: false };
   }
 }

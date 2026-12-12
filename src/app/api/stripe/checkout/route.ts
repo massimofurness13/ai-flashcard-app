@@ -17,7 +17,7 @@ const checkoutInput = z.object({ plan: z.enum(["monthly", "yearly"]).default("mo
  * Create a Stripe Checkout session for a Pro subscription. Body:
  *   { plan?: "monthly" | "yearly" }   defaults to "monthly"
  *
- * Yearly grants all 6,000 credits upfront; monthly grants 500 per
+ * Yearly grants all 6,000 credits upfront; monthly grants 100 per
  * cycle. Both are subscriptions in Stripe — the only difference is
  * which price ID is used. The webhook reads the price ID back to
  * decide which `plan` to write on the Subscription row.

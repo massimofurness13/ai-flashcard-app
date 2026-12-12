@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ prisma: { deck: mocks.deck, card: mocks.card } }));
 vi.mock("@/lib/auth", () => ({ requireAuth: mocks.auth }));
 vi.mock("@/lib/image-quota", () => ({
-  getQuotaState: mocks.quota, TIER_COSTS: { quick: 1, premium: 5 },
+  getQuotaState: mocks.quota, TIER_COSTS: { quick: 1, premium: 1 },
 }));
 vi.mock("@/app/api/cron/process-image-queue/route", () => ({ processQueue: mocks.worker }));
 import { POST } from "../../src/app/api/images/generate-deck-background/route";
@@ -33,13 +33,13 @@ describe("explicit image generation budget", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).queued).toBe(3);
     expect(mocks.card.updateMany).toHaveBeenCalledTimes(3);
-    expect(mocks.card.updateMany.mock.calls.map(([arg]) => arg.data.imageTier)).toEqual(["premium", "quick", "quick"]);
+    expect(mocks.card.updateMany.mock.calls.map(([arg]) => arg.data.imageTier)).toEqual(["premium", "premium", "premium"]);
   });
 
   it("also respects available credits", async () => {
     mocks.quota.mockResolvedValue({ totalRemaining: 6 });
     const response = await POST(request({ deckId: "pack", maxImages: 10, premiumCount: 1 }));
-    expect((await response.json()).queued).toBe(2);
+    expect((await response.json()).queued).toBe(6);
   });
 
   it.each([0, -1, 1.5, 501, "3"])("rejects invalid requested limits: %s", async (maxImages) => {
@@ -66,7 +66,7 @@ describe("explicit image generation budget", () => {
   it("reports only winning assignments and scopes inline work to the caller", async () => {
     mocks.card.updateMany.mockResolvedValueOnce({ count: 0 });
     const response = await POST(request({ deckId: "pack", maxImages: 3, premiumCount: 1 }));
-    expect(await response.json()).toMatchObject({ queued: 2, premiumCount: 0 });
+    expect(await response.json()).toMatchObject({ queued: 2, premiumCount: 2 });
     expect(mocks.worker).toHaveBeenCalledWith({ userId: "owner" });
     expect(mocks.card.updateMany.mock.calls[0][0].where).toMatchObject({
       imageUrl: null,

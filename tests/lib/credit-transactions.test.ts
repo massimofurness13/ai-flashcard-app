@@ -42,16 +42,16 @@ describe("balance and ledger transaction boundaries", () => {
     ).toEqual({
       ok: true,
       source: "credits",
-      amountUsed: 5,
+      amountUsed: 1,
     });
     expect(mocks.tx.user.updateMany).toHaveBeenCalledWith({
-      where: { id: "user", imageCredits: { gte: 5 } },
-      data: { imageCredits: { decrement: 5 } },
+      where: { id: "user", imageCredits: { gte: 1 } },
+      data: { imageCredits: { decrement: 1 } },
     });
     expect(mocks.tx.creditLedger.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: "user",
-        delta: -5,
+        delta: -1,
         kind: "spend",
         source: "credits",
         tier: "premium",
@@ -82,7 +82,7 @@ describe("balance and ledger transaction boundaries", () => {
         source: "monthly",
       });
       expect(mocks.tx.creditLedger.create).toHaveBeenCalledTimes(1);
-      expect(mocks.tx.creditLedger.create.mock.calls[0][0].data.delta).toBe(-5);
+      expect(mocks.tx.creditLedger.create.mock.calls[0][0].data.delta).toBe(-1);
     },
   );
 

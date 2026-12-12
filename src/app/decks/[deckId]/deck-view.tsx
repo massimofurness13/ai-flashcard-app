@@ -549,9 +549,7 @@ export function DeckView({
                 illustration yet.
               </p>
               <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                Would you like to add them now? You&apos;ll pick how many
-                Quick (1 credit each) or Premium (5 credits each) on the
-                next screen — no spending until you confirm.
+                Premium illustrations cost 1 credit each.
               </p>
             </div>
             <Link href={`/decks/${deck.id}/cards/edit`}>

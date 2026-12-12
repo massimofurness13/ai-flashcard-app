@@ -11,36 +11,25 @@ export type CreditContext = {
   note?: string | null;
 };
 
-/**
- * Unified credit system:
- *   Quick ✨  = 1 credit (FLUX.2 Klein 9B)
- *   Premium 🎨 = 5 credits (FLUX.2 Dev)
- *
- * Free tier:    15 lifetime credits (= 15 Quick or 3 Premium) to try the feature
- * Pro Monthly:  500 credits per month, refreshes on Stripe billing cycle
- * Pro Yearly:   6,000 credits per year, ALL unlocked upfront on activation,
- *               refreshes once a year. Designed for migration use cases —
- *               port an entire Anki library, illustrate it in one go.
- * Top-ups:      Purchased credits stack on top, NEVER expire.
- *
- * Order of consumption: subscription allowance first, then purchased
- * credits, then lifetime free-trial credits. Subscription credits expire
- * at cycle end; purchased credits are owned by the user forever.
- */
-
-// 25 credits = enough for 5 premium illustrations (5 credits each)
-// or 25 quick illustrations. The free trial point: try it both ways
-// and feel which one sticks before paying for Pro.
+// Subscription credits expire at renewal. Purchased credits never expire.
 export const FREE_LIFETIME_CREDITS = 25;
-export const PRO_MONTHLY_CREDITS = 500;
+export const PRO_MONTHLY_CREDITS = 100;
 export const PRO_YEARLY_CREDITS = 6000;
 
 export const TIER_COSTS: Record<ImageTier, number> = {
   quick: 1,
-  premium: 5,
+  premium: 1,
 };
 
 export type SubscriptionPlan = "monthly" | "yearly";
+
+// Preserve the grant for monthly periods already underway at rollout.
+const monthlyPriceChange = new Date("2026-12-12T10:30:00Z");
+const lastLegacyPeriodEnd = new Date("2027-01-12T10:30:00Z");
+
+function eligibleForLegacyGrant(subscriptionCreatedAt?: Date) {
+  return subscriptionCreatedAt != null && subscriptionCreatedAt < monthlyPriceChange;
+}
 
 export type QuotaState = {
   isPro: boolean;
@@ -48,7 +37,7 @@ export type QuotaState = {
   plan: SubscriptionPlan | null;
   /** Credits consumed in the current billing window */
   monthlyUsed: number;
-  /** Credits granted by the current subscription tier (500 monthly, 6000 yearly) */
+  /** Credits granted by the current subscription tier for the current billing period */
   monthlyLimit: number;
   monthlyRemaining: number;
   credits: number;
@@ -79,7 +68,7 @@ export async function getQuotaState(userId: string): Promise<QuotaState> {
     isProUser(userId),
     prisma.subscription.findUnique({
       where: { userId },
-      select: { plan: true, status: true },
+      select: { plan: true, createdAt: true },
     }),
   ]);
 
@@ -93,12 +82,13 @@ export async function getQuotaState(userId: string): Promise<QuotaState> {
         ? "monthly"
         : null;
 
-  const allowance =
-    plan === "yearly"
-      ? PRO_YEARLY_CREDITS
-      : plan === "monthly"
-        ? PRO_MONTHLY_CREDITS
-        : 0;
+  const now = new Date();
+  const resetAt = user?.monthlyImagesResetAt;
+  const existingMonthlyPeriod = plan === "monthly" &&
+    eligibleForLegacyGrant(subscription?.createdAt ?? user?.createdAt) && resetAt &&
+    resetAt > now && resetAt <= lastLegacyPeriodEnd;
+  const allowance = plan === "yearly" ? PRO_YEARLY_CREDITS
+    : existingMonthlyPeriod ? 500 : plan === "monthly" ? PRO_MONTHLY_CREDITS : 0;
 
   // Spending credits and viewing existing images are independent.
   const canViewAiImages = Boolean(user);
@@ -125,7 +115,6 @@ export async function getQuotaState(userId: string): Promise<QuotaState> {
     };
   }
 
-  const now = new Date();
   const effectiveUsed =
     user.monthlyImagesResetAt && user.monthlyImagesResetAt <= now
       ? 0
@@ -176,7 +165,7 @@ export type ConsumeResult =
  */
 export async function consumeImageCredit(
   userId: string,
-  tier: ImageTier = "quick",
+  tier: ImageTier = "premium",
   context?: CreditContext,
 ): Promise<ConsumeResult> {
   const cost = TIER_COSTS[tier];
@@ -212,7 +201,7 @@ export async function consumeImageCredit(
       if (isPro) {
         const sub = await tx.subscription.findUnique({
           where: { userId },
-          select: { plan: true },
+          select: { plan: true, createdAt: true },
         });
         const allowance =
           sub?.plan === "yearly" ? PRO_YEARLY_CREDITS : PRO_MONTHLY_CREDITS;
@@ -250,7 +239,16 @@ export async function consumeImageCredit(
           where: {
             id: userId,
             monthlyImagesResetAt: { gt: now },
-            monthlyImagesUsed: { lte: allowance - cost },
+            OR: [
+              { monthlyImagesUsed: { lte: allowance - cost } },
+              ...(sub?.plan !== "yearly" && (!sub || eligibleForLegacyGrant(sub.createdAt))
+                ? [{
+                    createdAt: { lt: monthlyPriceChange },
+                    monthlyImagesResetAt: { lte: lastLegacyPeriodEnd },
+                    monthlyImagesUsed: { lte: 500 - cost },
+                  }]
+                : []),
+            ],
           },
           data: { monthlyImagesUsed: { increment: cost } },
         });

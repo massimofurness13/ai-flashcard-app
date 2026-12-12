@@ -19,7 +19,7 @@ beforeEach(async()=>{
  m.vision.mockResolvedValue(verdict(true,false));
  blank=await sharp({create:{width:256,height:256,channels:3,background:'black'}}).png().toBuffer();
  valid=await sharp({create:{width:256,height:256,channels:3,background:'white'}}).composite([{input:Buffer.from('<svg width="256" height="256"><circle cx="128" cy="128" r="60" fill="blue"/></svg>')}]).png().toBuffer();
- m.subscribe.mockResolvedValue({data:{images:[{url:'https://provider.test/image'}]}});m.upload.mockResolvedValue({error:null});m.consume.mockResolvedValue({ok:true,source:'credits',amountUsed:5});m.refund.mockResolvedValue(undefined);
+ m.subscribe.mockResolvedValue({data:{images:[{url:'https://provider.test/image'}]}});m.upload.mockResolvedValue({error:null});m.consume.mockResolvedValue({ok:true,source:'credits',amountUsed:1});m.refund.mockResolvedValue(undefined);
  vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>new Response(Uint8Array.from(blank))));
 });
 it.each(['prompt','card'])('retries one black output and uploads only validated replacement for %s generation',async type=>{
@@ -28,9 +28,9 @@ it.each(['prompt','card'])('retries one black output and uploads only validated 
  expect(url).toContain('valid.png');expect(m.subscribe).toHaveBeenCalledTimes(2);expect(m.upload).toHaveBeenCalledTimes(1);expect(m.upload.mock.calls[0][1].equals(valid)).toBe(true);
 });
 it.each(['credits','monthly'])('refunds %s balance once when both attempts are blank, never returns or stores a URL',async source=>{
- m.consume.mockResolvedValue({ok:true,source,amountUsed:5});
+ m.consume.mockResolvedValue({ok:true,source,amountUsed:1});
  const r=await POST(new Request('https://app.test/api/images/generate-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({front:'habitación',tier:'premium'})}));
- expect(r.status).toBe(500);expect((await r.json()).imageUrl).toBeUndefined();expect(m.subscribe).toHaveBeenCalledTimes(2);expect(m.upload).not.toHaveBeenCalled();expect(m.refund).toHaveBeenCalledExactlyOnceWith('owner',source,5,expect.any(Object));
+ expect(r.status).toBe(500);expect((await r.json()).imageUrl).toBeUndefined();expect(m.subscribe).toHaveBeenCalledTimes(2);expect(m.upload).not.toHaveBeenCalled();expect(m.refund).toHaveBeenCalledExactlyOnceWith('owner',source,1,expect.any(Object));
 });
 it('does not deliver a wrong-meaning image when the corrected attempt is blank',async()=>{
  vi.stubEnv('ANTHROPIC_API_KEY','fixture');m.vision.mockResolvedValueOnce(verdict(false,false));
@@ -43,17 +43,17 @@ it('shares a two-call ceiling between blank retries and semantic review',async()
  await expect(generateAndUploadImage('owner','habitación','room')).rejects.toThrow();expect(m.subscribe).toHaveBeenCalledTimes(2);expect(m.upload).not.toHaveBeenCalled();
 });
 
-it.each([['quick','fal-ai/flux-2/klein/9b'],['premium','fal-ai/flux-2']])('renders the visual scene instead of sending the translation to %s', async (tier, endpoint) => {
+it.each([['quick','fal-ai/flux-2'],['premium','fal-ai/flux-2']])('renders the visual scene instead of sending the translation to %s', async (tier, endpoint) => {
  vi.stubEnv('IMAGE_PROMPT_VERSION','v2');
  vi.mocked(fetch).mockResolvedValueOnce(new Response(Uint8Array.from(valid)));
  const response = await POST(new Request('https://app.test/api/images/generate-ai',{method:'POST', headers:{'Content-Type':'application/json'},body:JSON.stringify({front:'Mi teléfono está debajo del cojín.',back:'My phone is under the cushion.',tier})}));
  expect(response.status).toBe(200);
- expect((await response.json()).tier).toBe(tier);
+ expect((await response.json()).tier).toBe("premium");
  expect(m.subscribe).toHaveBeenCalledWith(endpoint,{input:expect.objectContaining({prompt:'A single wordless illustration. A phone peeks out beneath a sofa cushion.'})});
 });
 
 it.each(['quick','premium'])('rejects caption-only artwork and refunds the actual %s price', async tier => {
- const amount=tier==='premium'?5:1;
+ const amount=1;
  m.consume.mockResolvedValue({ok:true,source:'monthly',amountUsed:amount});
  m.vision.mockResolvedValue(verdict(true,true));
  vi.mocked(fetch).mockImplementation(async()=>new Response(Uint8Array.from(valid)));
@@ -72,7 +72,7 @@ it.each(['error','malformed','missing'])('never approves or charges for an unver
  const r=await POST(new Request('https://app.test/api/images/generate-ai',{method:'POST',body:JSON.stringify({front:'habitación',tier:'premium'})}));
  expect(r.status).toBe(500);expect(m.upload).not.toHaveBeenCalled();
  expect(m.subscribe).toHaveBeenCalledTimes(mode==='missing'?0:1);
- expect(m.refund).toHaveBeenCalledExactlyOnceWith('owner','credits',5,expect.any(Object));
+ expect(m.refund).toHaveBeenCalledExactlyOnceWith('owner','credits',1,expect.any(Object));
 });
 
 it('reviews custom artwork against the original card too', async () => {

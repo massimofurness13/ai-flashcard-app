@@ -9,7 +9,7 @@ import {
 } from "@/components/subscription/credit-balance";
 import type { QuotaState } from "@/lib/image-quota";
 
-type Tier = "quick" | "premium";
+type Tier = "premium";
 
 interface AiImageGeneratorProps {
   front: string;
@@ -93,25 +93,6 @@ export function AiImageGenerator({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => handleGenerate("quick")}
-          disabled={generatingTier !== null || !front.trim()}
-        >
-          {generatingTier === "quick" ? (
-            <span className="flex items-center gap-2">
-              <Spinner />
-              Generating Quick…
-            </span>
-          ) : (
-            <span className="flex items-center gap-2">
-              <span>✨</span>
-              <span>Quick · 1 credit</span>
-            </span>
-          )}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
           onClick={() => handleGenerate("premium")}
           disabled={generatingTier !== null || !front.trim()}
         >
@@ -123,16 +104,11 @@ export function AiImageGenerator({
           ) : (
             <span className="flex items-center gap-2">
               <span>🎨</span>
-              <span>Premium · 5 credits</span>
+              <span>Premium · 1 credit</span>
             </span>
           )}
         </Button>
       </div>
-      <p className="text-[11px] text-muted-foreground leading-relaxed">
-        Quick is clean and cheap (1 credit). Premium is what we&apos;d
-        recommend — much higher quality and far more memorable. If
-        you want a card that actually sticks, Premium is the pick.
-      </p>
       <CreditBalance />
 
       {error && <p className="text-sm text-destructive">{error}</p>}

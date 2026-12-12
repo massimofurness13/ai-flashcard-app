@@ -16,7 +16,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "How do the AI image credits work?",
-    a: "Every card can have a generated image. Quick costs 1 credit, Premium (FLUX.2 Dev) costs 5 credits. Free accounts get 15 lifetime credits. Pro gets 500 credits every month plus any top-ups you buy — purchased credits never expire.",
+    a: "Each Premium image costs 1 credit. Free accounts get 25 lifetime credits. Pro Monthly includes 100 credits per billing cycle and Pro Yearly includes 6,000 upfront. Purchased credits never expire.",
   },
   {
     q: "Why do cards sometimes show the back first?",

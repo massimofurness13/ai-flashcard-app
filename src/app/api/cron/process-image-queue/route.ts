@@ -152,7 +152,7 @@ export async function processQueue(opts: ProcessQueueOptions = {}): Promise<{
     if (!lease) return; // changed, cancelled, or claimed after selection
 
     processed++;
-    const tier: ImageTier = card.imageTier === "premium" ? "premium" : "quick";
+    const tier: ImageTier = "premium";
     const userId = card.deck.userId;
     const ledgerContext = {
       deckId: card.deckId,
@@ -191,7 +191,6 @@ export async function processQueue(opts: ProcessQueueOptions = {}): Promise<{
         userId,
         card.front,
         card.back,
-        tier,
       );
       const saved = await prisma.card.updateMany({
         where: { id: card.id, imageUrl: null, imageGenLockedAt: lease },

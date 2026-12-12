@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ImageTierSlider } from "@/components/generate/image-tier-slider";
+import { ImageGenerationBudget } from "@/components/generate/image-generation-budget";
 import { estimateImageGenTime } from "@/lib/utils";
 import {
   VOICE_CATALOG,
@@ -79,11 +79,6 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
   const [customEmojiInput, setCustomEmojiInput] = useState("");
 
   const [material, setMaterial] = useState("");
-  // Number of cards (positionally first) that should get the Premium
-  // FLUX-dev tier when the user clicks "Generate images". 0 = all
-  // Quick. Defaults to 0 so the user makes a deliberate budget choice
-  // rather than getting an opinionated split they didn't ask for.
-  const [premiumCount, setPremiumCount] = useState(0);
   const [targetDeckId, setTargetDeckId] = useState(preselectedDeckId);
   const [generating, setGenerating] = useState(false);
   const [generatedCount, setGeneratedCount] = useState(0);
@@ -311,18 +306,10 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
     }
   }
 
-  /**
-   * Generate images for `currentCards`, with the FIRST `premiumCount`
-   * cards getting the Premium tier (FLUX.2 Dev, 5 credits) and the rest
-   * getting Quick (1 credit). `cap` truncates the work
-   * to the first N cards positionally — used when the user is over
-   * budget and chose "Generate what I can afford" rather than topping
-   * up. Cards beyond the cap save without illustrations.
-   */
+  // Only generate images within the confirmed card budget.
   const generateImagesForCards = useCallback(
     async (
       currentCards: GeneratedCard[],
-      premiumCount: number = 0,
       cap?: number,
       // Pack context for the credit ledger. Passed in (not read from
       // state) because this callback is memoised with empty deps — a
@@ -351,7 +338,7 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
       for (let i = 0; i < slice.length; i++) {
         if (abortRef.current) break;
         const card = slice[i];
-        const tier: "premium" | "quick" = i < premiumCount ? "premium" : "quick";
+        const tier = "premium";
         setPendingImageIndices((prev) => {
           const next = new Set(prev);
           next.add(card.index);
@@ -468,7 +455,6 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
     if (cap == null) return;
     void generateImagesForCards(
       cards,
-      Math.min(premiumCount, cards.filter((c) => !c.imageUrl).length),
       cap,
       // Read current pack identity here (fresh state) and hand it to the
       // memoised loop for the ledger.
@@ -700,12 +686,6 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
     }
 
     // Hand off remaining work to the server-side background route.
-    // The premium budget the user committed to was `premiumCount`;
-    // we've already imaged `imagedPremium` of those positionally
-    // (premium tier is assigned to the first N cards in the list).
-    // Whatever's left is still owed: max(0, premiumCount - imagedPremium).
-    // The route picks up cards-without-imageUrl in createdAt order,
-    // matching the order we just inserted them in.
     // If the user cancelled image generation, honour it: don't hand the
     // remaining cards to the background route. cancelImageGeneration
     // already cleared their imageTier, so the cron skips them too —
@@ -716,11 +696,6 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
           requestedImageIndicesRef.current.has(index) && !c.imageUrl
         ).length;
     if (stillMissing > 0) {
-      const imagedPremium = snapshot
-        .slice(0, premiumCount)
-        .filter((c) => c.imageUrl).length;
-      const remainingPremium = Math.max(0, premiumCount - imagedPremium);
-
       // Fire-and-forget — server keeps working even after we navigate.
       // Errors here are surfaced via the deck view's polling, not
       // the create flow, so we don't want to block on the response.
@@ -729,7 +704,6 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           deckId,
-          premiumCount: remainingPremium,
           maxImages: stillMissing,
         }),
       }).catch(() => {
@@ -750,7 +724,7 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
   async function handleRegenerateImage(index: number) {
     const card = cards[index];
     setPendingImageIndices((prev) => new Set(prev).add(index));
-    const tier = card.imageTier ?? "quick";
+    const tier = "premium";
     setError("");
     try {
       const res = await fetch("/api/images/generate-ai", {
@@ -764,7 +738,7 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
       });
       const data = await res.json();
       if (!res.ok || !data.imageUrl) throw new Error(data.error || "Image generation failed.");
-      const image = { imageUrl: data.imageUrl, imageTier: tier };
+      const image = { imageUrl: data.imageUrl, imageTier: tier } as const;
       if (card.id) {
         const saved = await fetch(`/api/cards/${card.id}`, {
           method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(image),
@@ -1397,10 +1371,8 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
 
           {/* AI Images — silver/gold tier slider. */}
           {!generatingImages && pendingImageGenCap === null && cards.some((c) => !c.imageUrl) && (
-            <ImageTierSlider
+            <ImageGenerationBudget
               total={cards.filter((c) => !c.imageUrl).length}
-              premiumCount={Math.min(premiumCount, cards.filter((c) => !c.imageUrl).length)}
-              onChange={setPremiumCount}
               onGenerate={requestImageGen}
             />
           )}

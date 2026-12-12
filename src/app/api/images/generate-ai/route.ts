@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const tier: ImageTier = body.tier === "premium" ? "premium" : "quick";
+  const tier: ImageTier = "premium";
 
   const { front, back, customPrompt, deckId, deckName } = parsed.data;
 
@@ -50,8 +50,8 @@ export async function POST(request: Request) {
 
   try {
     const imageUrl = customPrompt
-      ? await generateAndUploadFromPrompt(auth.userId, customPrompt, tier, front || back ? JSON.stringify({front, back}) : customPrompt)
-      : await generateAndUploadImage(auth.userId, front || "", back || "", tier);
+      ? await generateAndUploadFromPrompt(auth.userId, customPrompt, front || back ? JSON.stringify({front, back}) : customPrompt)
+      : await generateAndUploadImage(auth.userId, front || "", back || "");
     return NextResponse.json({ imageUrl, tier });
   } catch (error) {
     await refundImageCredit(auth.userId, consumed.source, consumed.amountUsed, {

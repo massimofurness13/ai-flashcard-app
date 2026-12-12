@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { QuickPremiumComparison } from "@/components/subscription/quick-premium-comparison";
 import { APP_NAME } from "@/lib/constants";
 import {
   openStripeCheckout,
@@ -91,20 +90,6 @@ export default function PricingPage() {
         </p>
       </div>
 
-      {/*
-        Three-column lineup. Yearly is the recommended plan: same
-        total credits as a year of monthly (500 × 12 = 6,000) but
-        ALL unlocked on day one, so a user migrating from Anki or
-        bulk-generating a whole library doesn't have to wait twelve
-        billing cycles. That's the conversion story; the card itself
-        is widened, ringed in primary, and lifted with a "Best
-        value" eyebrow chip.
-
-        Mobile order intentionally puts Yearly first (most important
-        recommendation), then Monthly, then Free at the bottom. On
-        desktop the visual order is Free → Monthly → Yearly so the
-        eye walks left-to-right into the recommended pick.
-      */}
       <div className="grid gap-6 md:grid-cols-3 md:items-start">
         {/* ── Yearly Pro — featured ─────────────────────────────── */}
         <Card className="order-1 md:order-3 border-2 border-primary relative overflow-visible md:scale-[1.02] shadow-xl">
@@ -143,11 +128,7 @@ export default function PricingPage() {
                 Illustrate your entire library in one weekend — no monthly
                 ceiling, no waiting twelve cycles. Equivalent to{" "}
                 <span className="text-foreground font-medium">
-                  1,200 Premium illustrations
-                </span>{" "}
-                or{" "}
-                <span className="text-foreground font-medium">
-                  6,000 Quick illustrations
+                  6,000 Premium illustrations
                 </span>
                 . Top-up bundles purchased on top stack and never expire.
               </p>
@@ -209,10 +190,9 @@ export default function PricingPage() {
           </CardHeader>
           <CardContent>
             <div className="mb-4 rounded-xl border border-border bg-muted/30 p-4 text-sm">
-              <p className="font-medium">500 image credits per month</p>
+              <p className="font-medium">100 image credits per month</p>
               <p className="text-muted-foreground text-xs mt-2 leading-relaxed">
-                Refreshes every billing cycle. Equivalent to 100 Premium or 500
-                Quick illustrations. Unused credits don&apos;t roll over, but
+                Refreshes every billing cycle. Enough for 100 Premium illustrations. Unused credits don&apos;t roll over, but
                 top-up bundles purchased on top stack and never expire.
               </p>
             </div>
@@ -276,7 +256,7 @@ export default function PricingPage() {
             <div className="mb-4 rounded-xl border border-border bg-muted/30 p-4 text-sm">
               <p className="font-medium">25 starter image credits</p>
               <p className="text-muted-foreground text-xs mt-2 leading-relaxed">
-                Enough for 5 Premium or 25 Quick illustrations. AI illustrations
+                Enough for 25 Premium illustrations. AI illustrations
                 you generate stay available in your packs, even without an
                 active subscription.
               </p>
@@ -312,11 +292,6 @@ export default function PricingPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Side-by-side proof that Premium earns its 5 credits. The
-       *  component renders nothing until we drop matched JPGs into
-       *  /public/comparison/, so this is a no-op until ready. */}
-      <QuickPremiumComparison />
 
       {/* Refund policy callout. Prevents Stripe chargeback weirdness
        * while staying user-fair: any unused purchase is refundable

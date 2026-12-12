@@ -158,7 +158,7 @@ export async function POST(request: Request) {
         // yearly subs, periodEndDate is one year out — getQuotaState
         // sees the yearly plan and grants 6,000 credits against this
         // single window. For monthly, it's the standard 30-day cycle
-        // with 500 credits.
+        // with the monthly allowance.
         if (userId && periodEndDate) {
           await prisma.user.update({
             where: { id: userId },

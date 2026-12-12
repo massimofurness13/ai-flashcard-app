@@ -82,7 +82,7 @@ const pricing = [
       "Native-speaker voices",
       "AI card generation from any text",
       "Import all common file types",
-      "5 free Premium AI images to try",
+      "25 free Premium AI images to try",
     ],
     cta: "Start free",
     href: "/auth/signup",
@@ -95,7 +95,7 @@ const pricing = [
     blurb: "AI illustrations on every card.",
     features: [
       "Everything in Free",
-      "500 AI image credits / month",
+      "100 AI image credits / month",
       "Anki .apkg import + export",
       "Priority support",
     ],
@@ -140,7 +140,7 @@ const faq = [
   },
   {
     q: "Is there a free trial of Pro?",
-    a: "The Free tier gets 5 free Premium AI images to try the generation pipeline (or 25 Quick images, your call). Otherwise just start on Free — full app, all study features, native voices, AI card text generation, all included.",
+    a: "The Free tier gets 25 free Premium AI images to illustrate your cards. Otherwise just start on Free — full app, all study features, native voices, AI card text generation, all included.",
   },
 ];
 
@@ -284,9 +284,7 @@ export function LandingPage() {
                 </span>
               </p>
               <p className="mt-2 text-xs text-muted-foreground">
-                Quick illustrations cost 1 credit (1¢). Premium cost 5
-                credits (5¢) — same memorability dial, different art-
-                direction budget.
+                Each Premium illustration costs 1 credit.
               </p>
             </div>
           </div>

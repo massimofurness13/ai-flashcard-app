@@ -2,27 +2,10 @@
  * Generate and persist canonical illustrations for every StarterCard
  * that doesn't already have one.
  *
- * Why this exists: starter packs ship as text-only cards. We want
- * brand-new users to see real illustrations on their very first study
- * session — but if every new user generated their own images on
- * clone, we'd burn their lifetime AI credits before they did anything.
- * Generating once, persisting on the canonical StarterCard rows, and
- * letting every clone reuse the same images is dramatically cheaper
- * (and lets us hand-pick "half Quick / half Premium" so users
- * immediately feel the tier difference).
- *
- * Tier strategy: alternate by position. Even-indexed cards (0, 2,
- * 4, ...) get Premium; odd-indexed (1, 3, 5, ...) get Quick. The
- * user studies one of each in their first few cards and sees the
- * gap between the two tiers without having to click anything.
- *
- * Idempotent: rows that already have imageUrl are skipped, so this
- * script is safe to re-run after adding new starter packs.
+ * New starter illustrations use Premium and are shared by every clone.
+ * Existing artwork is preserved when the script is run again.
  *
  * Run: `npx tsx scripts/seed-starter-pack-images.ts`
- *
- * At one billed megapixel, fal generation costs $0.012 for Premium and
- * $0.006 for Quick, before retries and concept or validation calls.
  */
 
 import "dotenv/config";
@@ -77,7 +60,7 @@ async function main() {
   let failed = 0;
 
   for (const card of cards) {
-    const tier: ImageTier = card.position % 2 === 0 ? "premium" : "quick";
+    const tier: ImageTier = "premium";
     const label = `[${card.starterPack.name}] ${card.front} → ${card.back}`;
 
     process.stdout.write(`  ${label.padEnd(60)} (${tier})... `);
@@ -86,8 +69,7 @@ async function main() {
       const imageUrl = await generateAndUploadImage(
         STARTER_OWNER,
         card.front,
-        card.back,
-        tier
+        card.back
       );
       await prisma.starterCard.update({
         where: { id: card.id },
