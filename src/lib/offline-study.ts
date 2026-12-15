@@ -1,4 +1,4 @@
-import { readRecord, writeRecord } from "./device-db";
+import { listRecords, readRecord, writeRecord } from "./device-db";
 import { deviceOwner } from "./device-media";
 import { downloadPack, isPackDownloaded, type DownloadPackInput } from "./offline-cache";
 import type { StudyResumeSnapshot, StudyResumeCard } from "./study-resume";
@@ -8,6 +8,20 @@ export interface SavedStudy {
   learningLanguage: string | null;
   daily?: { resultContext?: {historyComplete?:boolean;startedAt:string;before:Array<{id:string;recallStates?:Array<{lastQuality:number;lastReviewedAt:string}>;reviews:Array<{quality:number;reviewedAt:string}>}>;logs:Array<{id:string;cardId:string;direction:string|null;quality:number;reviewedAt:string}>}; picks?: import("./daily-study").DailyPick[]; day: string; timingKey?: string; completed: number; total: number; ratings: Record<number, number>; mix: { practice: number; retention: number; new: number } } | null;
 }
+/** Only an explicit server revision can supersede a saved set for the same day.
+ * Home and the session opener must make the same choice, including when offline. */
+export async function dailyRevisionToLoad(
+  owner: string,
+  today: string,
+  advertised: { day: string; planRevision?: string } | null | undefined,
+  saved: SavedStudy["daily"],
+): Promise<string | undefined> {
+  if (navigator.onLine === false || advertised?.day !== today || !advertised.planRevision) return;
+  if (saved?.day === today && saved.picks?.[0]?.planRevision === advertised.planRevision) return;
+  if ((await listRecords(owner, "review:")).length) return;
+  return advertised.planRevision;
+}
+
 export function studyKey(params: URLSearchParams): string {
   // A daily plan is server-selected, independent of flip timers and pack filters.
   if (params.get("filter") === "daily") return "study:daily";

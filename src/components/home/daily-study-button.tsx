@@ -1,8 +1,5 @@
 "use client";
 import { isNativeDevice } from "@/lib/native-device";
-import { listRecords } from "@/lib/device-db";
-import { readOfflineStudy } from "@/lib/offline-study";
-import { useDeviceAccount } from "@/components/layout/device-provider";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -19,25 +16,8 @@ export function DailyStudyButton({ summary }: { summary?: DailyStudySummary | nu
     window.addEventListener("focus", tick);
     return () => { clearInterval(timer); window.removeEventListener("focus", tick); };
   }, []);
-  const { user } = useDeviceAccount();
-  const owner = user?.id;
-  const [localSummary, setLocalSummary] = useState<DailyStudySummary | null>(null);
-  const [pendingLocalReviews, setPendingLocalReviews] = useState(false);
-  useEffect(() => {
-    if (!owner) return;
-    let active = true;
-    const refresh = () => { void Promise.all([readOfflineStudy(owner, "study:daily"), listRecords(owner, "review:")]).then(([saved, pending]) => {
-      if (!active || !saved?.data.daily) return;
-      setPendingLocalReviews(pending.length > 0);
-      const { daily } = saved.data;
-      setLocalSummary({day: daily.day, timeZone: summary?.timeZone || "UTC",
-        total: daily.total, completed: saved.snapshot?.stats.cardsReviewed ?? daily.completed});
-    }).catch(() => { /* Keep the last confirmed summary if device storage fails. */ }); };
-    refresh(); window.addEventListener("huella:outbox", refresh);
-    return () => { active = false; window.removeEventListener("huella:outbox", refresh); };
-  }, [owner, summary?.timeZone]);
-  const effective = localSummary && (!summary || (localSummary.day === summary.day && (pendingLocalReviews || localSummary.completed > summary.completed))) ? localSummary : summary;
-  const progress = dailyStudyStatus(effective, now);
+  // The library query already reconciles the saved checkpoint with the server plan.
+  const progress = dailyStudyStatus(summary, now);
   const router=useRouter();
   function start() {
     unlockAudio();

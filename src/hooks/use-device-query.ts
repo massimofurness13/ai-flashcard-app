@@ -84,6 +84,7 @@ export function useDeviceQuery<T>(url: string, enabled = true) {
       if (record && active) { memory.set(key,record); const data=await projectLocalProgress(owner!,url,record.value,record.savedAt); if(active)setResult({key,data,savedAt:record.savedAt}); }
     };
     const local=()=>{void saved(new CustomEvent("huella:device-saved",{detail:{owner,url}}));};
+    if (url === "/api/library") window.addEventListener("offline", local);
     window.addEventListener("huella:outbox",local);
     window.addEventListener("huella:device-saved",saved);
     void update();
@@ -94,6 +95,7 @@ export function useDeviceQuery<T>(url: string, enabled = true) {
     return () => {
       active = false;
       window.removeEventListener("huella:device-saved",saved);
+      window.removeEventListener("offline", local);
       window.removeEventListener("huella:outbox",local);
       window.removeEventListener("online", update);
       window.removeEventListener("huella:data-changed", update);

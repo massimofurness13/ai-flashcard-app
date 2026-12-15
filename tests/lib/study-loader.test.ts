@@ -76,3 +76,38 @@ it('opens a revised daily plan from home and preserves already confirmed grades 
  vi.stubGlobal('navigator',{onLine:false});expect((await loadStudySession(owner,params,{now})).data).toEqual(revised);
  expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("Home and Study agree when today's 97-card local plan becomes 120",async()=>{
+ const {projectLocalProgress}=await import("@/lib/local-progress");
+ const old=daily();
+ old.cards=cards.slice(0,97); old.daily!.total=97;
+ await writeRecord(owner,"study:daily",old);
+ const home={dailyStudy:{day:old.daily!.day,timeZone:"UTC",total:120,completed:0,planRevision:"new120"}};
+ await writeRecord(owner,"query:/api/library",home);
+ const project=async()=> (await projectLocalProgress(owner,"/api/library",home,now.getTime(),now)).dailyStudy;
+ expect((await project()).total).toBe(97);
+ vi.stubGlobal("navigator",{onLine:true});
+ expect(await project()).toEqual(home.dailyStudy);
+ const revised=daily();
+ revised.daily!.picks=[{id:cards[0].id,group:"practice",studyReason:"Practice",studyDirection:"front",planRevision:"new120"}];
+ vi.mocked(fetch).mockResolvedValue(Response.json(revised));
+ expect((await loadStudySession(owner,params,{now})).data.cards).toHaveLength(120);
+ vi.stubGlobal("navigator",{onLine:false});
+ expect((await project()).total).toBe(120);
+ expect((await loadStudySession(owner,params,{now})).data.cards).toHaveLength(120);
+ expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("keeps local progress visible during a revision until pending ratings upload",async()=>{
+ const {projectLocalProgress}=await import("@/lib/local-progress");
+ const old=daily();old.cards=cards.slice(0,97);old.daily!.total=97;
+ await writeRecord(owner,"study:daily",old);
+ await writeRecord(owner,"checkpoint:study:daily",{cards:old.cards,currentIndex:6,dailyDay:old.daily!.day,timingKey:"today",stats:{cardsReviewed:6}});
+ const home={dailyStudy:{day:old.daily!.day,timeZone:"UTC",total:120,completed:0,planRevision:"new120"}};
+ await writeRecord(owner,"query:/api/library",home);
+ await writeRecord(owner,"review:pending",{cardId:"card-5",quality:4});
+ vi.stubGlobal("navigator",{onLine:true});
+ expect((await projectLocalProgress(owner,"/api/library",home,now.getTime(),now)).dailyStudy).toMatchObject({completed:6,total:97});
+ expect((await loadStudySession(owner,params,{now})).snapshot?.currentIndex).toBe(6);
+ expect(fetch).not.toHaveBeenCalled();
+});
