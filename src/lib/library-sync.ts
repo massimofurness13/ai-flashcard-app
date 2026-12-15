@@ -3,7 +3,8 @@ import { deviceOwner } from "./device-media";
 import { readRecord, writeRecord, deleteRecord, listRecords } from "./device-db";
 import { downloadPack, isPackDownloaded } from "./offline-cache";
 import { flushReviews } from "./review-outbox";
-import { readOfflineStudy, saveStudy, type SavedStudy } from "./offline-study";
+import type { DailyStudySummary } from "./daily-study";
+import { dailyRevisionToLoad, readOfflineStudy, saveStudy, type SavedStudy } from "./offline-study";
 import type { LibraryManifest, LocalDeckView } from "./local-library";
 
 export interface LibrarySyncStatus { phase: "data" | "media" | "ready" | "paused"; packs: number; total: number; failures: number; detail?: string }
@@ -31,7 +32,7 @@ export function syncLibrary(owner: string, report: (status: LibrarySyncStatus)=>
     report({phase:"data",packs:0,total:0,failures:0});
     await flushReviews(owner);
     const config = await query<{decks:Array<{id:string}>}>("/api/study-config");
-    const home = await query<{reviewTimeZone?:string}>("/api/library");
+    const home = await query<{reviewTimeZone?:string; dailyStudy?:DailyStudySummary}>("/api/library");
     const extras = await query<{archivedDecks:Array<{id:string}>}>("/api/library/extras");
     const deckIds = [...new Set([...config.decks,...extras.archivedDecks].map(d=>d.id))];
     let failures = 0;
@@ -50,10 +51,25 @@ export function syncLibrary(owner: string, report: (status: LibrarySyncStatus)=>
     try {
       // Only today's local plan can conflict with today's server selection.
       const today = toLocalDateKey(new Date(), home.reviewTimeZone || "UTC");
-      if (!(await readRecord(owner, `plan:${today}`))) {
-      const data = await query<SavedStudy>("/api/review?filter=daily&orientation=auto&limit=120");
-      const saved = await readOfflineStudy(owner,"study:daily");
-      if (!saved || saved.data.daily?.day !== data.daily?.day || (!saved.snapshot && !(await readRecord(owner,`plan:${data.daily?.day}`)))) await saveStudy(owner,"study:daily",data);
+      const queued = await readRecord(owner, `plan:${today}`);
+      const advertised = home.dailyStudy?.day === today ? home.dailyStudy : undefined;
+      if (!queued || advertised?.planRevision) {
+        const data = await query<SavedStudy>("/api/review?filter=daily&orientation=auto&limit=120");
+        const saved = await readOfflineStudy(owner, "study:daily");
+        const sameDay = saved?.data.daily?.day === data.daily?.day;
+        const revision = advertised?.planRevision;
+        const matches = !revision || (data.daily?.day === today && data.daily.picks?.[0]?.planRevision === revision);
+        // A stale queued plan must not strand an unstarted, explicitly revised
+        // set offline. Never overwrite a checkpoint or unacknowledged grades.
+        if (matches && !(sameDay && saved?.snapshot) && Array.isArray(data.cards)) {
+          const canSave = revision
+            ? await dailyRevisionToLoad(owner, today, advertised, saved?.data.daily)
+            : !(await readRecord(owner, `plan:${data.daily?.day}`));
+          if (canSave) {
+            await active();
+            await saveStudy(owner, "study:daily", data);
+          }
+        }
       }
     } catch { await active(); failures++; }
     // Don't fetch or generate an image. This only saves existing artwork and voice clips.

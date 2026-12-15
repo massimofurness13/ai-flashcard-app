@@ -1,7 +1,7 @@
-import { listRecords, readRecord } from "./device-db";
+import { readRecord } from "./device-db";
 import { deviceOwner } from "./device-media";
 import { selectLocalStudy, type LibraryManifest } from "./local-library";
-import { readOfflineStudy, saveStudy, studyKey, type SavedStudy } from "./offline-study";
+import { dailyRevisionToLoad, readOfflineStudy, saveStudy, studyKey, type SavedStudy } from "./offline-study";
 import { withQueryDeadline } from "./query-deadline";
 import { toLocalDateKey } from "./timezone";
 
@@ -22,10 +22,8 @@ export function loadStudySession(owner: string, params: URLSearchParams, options
     catch { today = toLocalDateKey(options.now ?? new Date(), "UTC"); }
     const home = filter === "daily" && navigator.onLine !== false
       ? await readRecord<{dailyStudy?: {day:string; planRevision?:string}}>(owner,"query:/api/library") : undefined;
-    const advertised = home?.value.dailyStudy;
-    const revision = advertised?.day === today ? advertised.planRevision : undefined;
-    const needsReplacement = !!revision && saved?.data.daily?.picks?.[0]?.planRevision !== revision;
-    const replace = needsReplacement && !(await listRecords(owner,"review:")).length;
+    const revision = await dailyRevisionToLoad(owner, today, home?.value.dailyStudy, saved?.data.daily);
+    const replace = !!revision;
     // An already prepared daily set is authoritative for this device. Never
     // rebuild it (or replace its checkpoint) because a background sync is slow.
     if (!replace && saved && (filter === "daily" ? saved.data.daily?.day === today : saved.snapshot && saved.snapshot.currentIndex < saved.snapshot.cards.length)) {

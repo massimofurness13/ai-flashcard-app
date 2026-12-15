@@ -1,5 +1,6 @@
 import { listRecords, readRecord } from "./device-db";
-import { readOfflineStudy } from "./offline-study";
+import type { DailyStudySummary } from "./daily-study";
+import { dailyRevisionToLoad, readOfflineStudy } from "./offline-study";
 import { toLocalDateKey, shiftDateKey } from "./timezone";
 import type { LibraryManifest } from "./local-library";
 import type { PendingReview } from "./review-outbox";
@@ -24,8 +25,10 @@ export async function projectLocalProgress<T>(owner:string,url:string,value:T,sa
   if(url==="/api/library") {
     const saved=await readOfflineStudy(owner,"study:daily");
     if(saved?.data.daily?.day===today) {
+      const advertised = data.dailyStudy as DailyStudySummary | null | undefined;
+      if (await dailyRevisionToLoad(owner, today, advertised, saved.data.daily)) return data as T;
       const snapshot=saved.snapshot;
-      data.dailyStudy={day:today,timeZone:tz,total:saved.data.daily.total,completed:snapshot?Math.min(saved.data.daily.total,snapshot.currentIndex+(snapshot.progressOffset??0)):saved.data.daily.completed};
+      data.dailyStudy={planRevision:saved.data.daily.picks?.[0]?.planRevision,day:today,timeZone:tz,total:saved.data.daily.total,completed:snapshot?Math.min(saved.data.daily.total,snapshot.currentIndex+(snapshot.progressOffset??0)):saved.data.daily.completed};
     }
   } else {
     data.goalHitToday=Number(data.cardsReviewedToday)>=Number(data.dailyGoal);

@@ -168,7 +168,7 @@ export function dailyProgress(picks: DailyPick[], logs: {cardId:string;direction
   return { remaining, completed:picks.length-remaining.length,total:picks.length,ratings };
 }
 
-export type DailyStudySummary = { day: string; timeZone: string; completed: number; total: number };
+export type DailyStudySummary = { planRevision?: string; day: string; timeZone: string; completed: number; total: number };
 
 /** Ignore yesterday's device cache; count the frozen set, not unrelated/repeated reviews. */
 export function dailyStudyStatus(summary?: DailyStudySummary | null, now = new Date()) {
