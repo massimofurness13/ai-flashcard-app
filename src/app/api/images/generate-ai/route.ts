@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import {
   generateAndUploadImage,
   generateAndUploadFromPrompt,
+  ImageRequestRejected,
   type ImageTier,
 } from "@/lib/image-gen";
 import { generateImageSchema, rateLimit } from "@/lib/validations";
@@ -58,6 +59,13 @@ export async function POST(request: Request) {
       tier,
       ...ledgerContext,
     });
+
+    if (error instanceof ImageRequestRejected) {
+      return NextResponse.json(
+        { error: `${error.message} Your credit was returned.` },
+        { status: 422 }
+      );
+    }
 
     const message = error instanceof Error ? error.message : "Image generation failed";
 

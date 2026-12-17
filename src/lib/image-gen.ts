@@ -1,10 +1,20 @@
 import { createClient as createServiceClient } from "@supabase/supabase-js";
 import Anthropic from "@anthropic-ai/sdk";
 import sharp from "sharp";
-import { fal } from "@fal-ai/client";
+import { ApiError, fal, ValidationError } from "@fal-ai/client";
 import { checkedGeneratedImage, InvalidGeneratedImageError, MAX_GENERATED_IMAGE_BYTES } from "./image-integrity";
 
 const BUCKET = "card-images";
+
+const accidentGuidance = "For minor accidents, show the safe aftermath and first aid. For example, show a cook examining a clean plaster on a finger beside half-chopped vegetables. Omit blood, exposed wounds and the moment of injury.";
+
+export class ImageRequestRejected extends Error {
+  constructor(filtered: boolean) {
+    super(filtered
+      ? "The image provider’s safety filter blocked this illustration."
+      : "The image provider couldn’t process this illustration.");
+  }
+}
 
 export type ImageTier = "quick" | "premium";
 
@@ -25,7 +35,7 @@ async function describeScene(client: Anthropic, front: string, back: string) {
     const response = await client.messages.create({
       model: reviewModel(),
       max_tokens: 150,
-      system: "Describe one simple scene a camera could capture to illustrate the meaning of this flashcard. For conversational expressions show the speakers, their gestures and the situation. Preserve concrete objects, actions and spatial relationships. Return only a visual description in English. No dialogue, quotations or printed words.",
+      system: `Describe one simple scene a camera could capture to illustrate the meaning of this flashcard. For conversational expressions show the speakers, their gestures and the situation. Preserve concrete objects, actions and spatial relationships. ${accidentGuidance} Return only a visual description in English. No headings, dialogue, quotations or printed words.`,
       messages: [{role: "user", content: JSON.stringify({front, back})}],
     });
     const description = response.content.find(block => block.type === "text")?.text.trim();
@@ -45,11 +55,11 @@ async function validateImage(client: Anthropic, bytes: Buffer, meaning: string):
       tool_choice: { type: "tool", name: "inspect_illustration" },
       tools: [{
         name: "inspect_illustration",
-        description: "Inspect the actual pixels. A quote, worksheet, speech bubble or caption is a failure even if the words exactly match the intended meaning. A physical depiction of a conversation can illustrate speech without literal words.",
+        description: "Inspect the actual pixels. A quote, worksheet, speech bubble or caption is a failure even if the words exactly match the intended meaning. A physical depiction of a conversation can illustrate speech without literal words. For a minor accident, a clean dressing and the right surroundings can convey the meaning without showing the injury.",
         input_schema: {type: "object", properties: {
           visible_scene_matches: {type: "boolean", description: "Do objects, actions and gestures visibly depict the intended meaning?"},
           uses_caption: {type: "boolean", description: "Does the image give the answer in writing or primarily consist of printed text?"},
-          correction: {type: "string", description: "For a failure, describe a replacement physical scene without quoting the card."},
+          correction: {type: "string", description: `For a failure, describe a replacement physical scene without quoting the card. ${accidentGuidance}`},
         }, required: ["visible_scene_matches", "uses_caption", "correction"]},
       }],
       messages: [{role: "user", content: [
@@ -88,9 +98,18 @@ async function generateViaFal(
     output_format: "png" as const,
     enable_safety_checker: true,
   };
-  const result = await fal.subscribe(endpoint, { input });
+  // Never retry a moderation decision or expose the provider's echoed prompt.
+  const result = await fal.subscribe(endpoint, { input }).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 422) {
+      const details = error instanceof ValidationError ? error.body?.detail : undefined;
+      throw new ImageRequestRejected(
+        Array.isArray(details) && details.some(item => item?.type === "content_policy_violation")
+      );
+    }
+    throw error;
+  });
   const data = result.data as { images?: { url?: string }[]; has_nsfw_concepts?: boolean[] };
-  if (data.has_nsfw_concepts?.[0]) throw new InvalidGeneratedImageError("provider filtered this image");
+  if (data.has_nsfw_concepts?.[0]) throw new ImageRequestRejected(true);
   const imageUrl = data.images?.[0]?.url;
   if (!imageUrl) throw new Error(`No image URL from ${endpoint}`);
 
