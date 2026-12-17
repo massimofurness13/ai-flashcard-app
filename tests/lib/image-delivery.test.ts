@@ -1,7 +1,8 @@
 import {beforeEach,it,expect,vi} from 'vitest';
 import sharp from 'sharp';
+import {ValidationError} from '@fal-ai/client';
 const m=vi.hoisted(()=>({subscribe:vi.fn(),upload:vi.fn(),consume:vi.fn(),refund:vi.fn(),vision:vi.fn(),scene:vi.fn()}));
-vi.mock('@fal-ai/client',()=>({fal:{config:vi.fn(),subscribe:m.subscribe}}));
+vi.mock('@fal-ai/client',async original=>({...await original<object>(),fal:{config:vi.fn(),subscribe:m.subscribe}}));
 vi.mock('@supabase/supabase-js',()=>({createClient:()=>({storage:{from:()=>({upload:m.upload,getPublicUrl:()=>({data:{publicUrl:'https://storage.test/valid.png'}})})}})}));
 vi.mock('@anthropic-ai/sdk',()=>({default:class{messages={create:(params:{tools?:unknown})=>params.tools?m.vision(params):m.scene(params)};}}));
 vi.mock('@/lib/auth',()=>({requireAuth:async()=>({userId:'owner'})}));
@@ -83,3 +84,49 @@ it('reviews custom artwork against the original card too', async () => {
  expect(m.vision.mock.calls[0][0].messages[0].content[1].text).toContain('Una vaina');
  expect(m.refund).not.toHaveBeenCalled();
 });
+
+const cookingCard = {
+  front: 'Me corté mientras estaba cocinando.',
+  back: 'I cut myself while I was cooking.',
+};
+
+it('uses a first-aid scene for accidents and still checks it against the original card', async () => {
+  const scene = 'A cook examines a clean plaster on a finger beside half-chopped vegetables.';
+  m.scene.mockResolvedValueOnce({content: [{type: 'text', text: scene}]});
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(Uint8Array.from(valid)));
+  await generateAndUploadImage('owner', cookingCard.front, cookingCard.back);
+  expect(m.scene.mock.calls[0][0].system).toContain('Omit blood, exposed wounds');
+  expect(m.subscribe.mock.calls[0][1].input).toMatchObject({
+    prompt: 'A single wordless illustration. ' + scene,
+    enable_safety_checker: true,
+  });
+  const check = m.vision.mock.calls[0][0];
+  expect(JSON.parse(check.messages[0].content[1].text)).toEqual(cookingCard);
+  expect(check.tools[0].input_schema.properties.correction.description).toContain('Omit blood, exposed wounds');
+  expect(m.upload).toHaveBeenCalledTimes(1);
+});
+
+it.each(['content_policy_violation', 'invalid_size', 'filtered_output'])(
+  'explains %s without echoing private input, retrying or charging',
+  async type => {
+    if (type === 'filtered_output') {
+      m.subscribe.mockResolvedValueOnce({data: {has_nsfw_concepts: [true]}});
+    } else {
+      m.subscribe.mockRejectedValueOnce(new ValidationError({
+        status: 422, message: 'Unprocessable Entity',
+        body: {detail: [{type, loc: ['body', 'prompt'], input: {prompt: 'private'}}]},
+      }));
+    }
+    const response = await POST(new Request('https://app.test/api/images/generate-ai', {
+      method: 'POST', body: JSON.stringify(cookingCard),
+    }));
+    expect(response.status).toBe(422);
+    const {error} = await response.json();
+    expect(error).toContain('Your credit was returned.');
+    expect(error.includes('safety filter')).toBe(type !== 'invalid_size');
+    expect(error).not.toMatch(/private|Unprocessable Entity/);
+    expect(m.subscribe).toHaveBeenCalledTimes(1);
+    expect(m.upload).not.toHaveBeenCalled();
+    expect(m.refund).toHaveBeenCalledExactlyOnceWith('owner', 'credits', 1, expect.any(Object));
+  },
+);
