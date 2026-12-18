@@ -1,4 +1,5 @@
 import { listRecords, readRecord, writeRecords } from "./device-db";
+import { CHECK_HISTORY, secureCheck } from "./secure-check";
 import { buildDailyPlan, type DailyPick } from "./daily-study";
 import { fixedDailyAllocation, storedDailyAllocation } from "./daily-allocation";
 import { fillRandomSession, selectStudyCards, scheduleDirection, type StudyCandidate, type Orientation } from "./study-selection";
@@ -79,7 +80,7 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
         if (known.has(serverId)) continue;
         const when = new Date(review.reviewedAt);
         const next = sm2(review.quality,card);
-        card = {...card,...next,nextReviewAt:new Date(when.getTime()+next.interval*86400000),reviews:[{quality:review.quality,reviewedAt:when,direction:review.direction},...card.reviews].sort((a,b)=>b.reviewedAt.getTime()-a.reviewedAt.getTime()).slice(0,4)};
+        card = {...card,...next,nextReviewAt:new Date(when.getTime()+next.interval*86400000),reviews:[{quality:review.quality,reviewedAt:when,direction:review.direction},...card.reviews].sort((a,b)=>b.reviewedAt.getTime()-a.reviewedAt.getTime()).slice(0,CHECK_HISTORY)};
         if (review.direction) {
           const state = scheduleDirection(review.quality,card.recallStates.find(s=>s.direction===review.direction) ?? null,when);
           card.recallStates = [...card.recallStates.filter(s=>s.direction!==review.direction),{...state,direction:review.direction,lastQuality:review.quality,lastReviewedAt:when}];
@@ -92,12 +93,13 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
   const orientation = (["front","back","mixed","auto"].includes(params.get("orientation") || "") ? params.get("orientation") : "auto") as Orientation;
   const requested = Number(params.get("limit") || 25);
   const limit = options?.all ? cards.length : Number.isFinite(requested) ? Math.max(1,Math.min(500,Math.floor(requested))) : 25;
+  const config = filter === "daily" || filter === "mastery"
+    ? await readRecord<{dailyRetentionTarget?: number | null;confirmSecure?: boolean}>(owner,"query:/api/study-config") : undefined;
   const byId = new Map(cards.map(c=>[c.id,c]));
   if (filter === "daily") {
     const previous = (await readRecord<SavedStudy>(owner,"study:daily"))?.value;
     const previousPicks = previous?.daily?.picks ?? (previous?.cards ?? []).filter(c=>"group" in c) as unknown as DailyPick[];
-    const config = await readRecord<{dailyRetentionTarget?: number | null}>(owner,"query:/api/study-config");
-    const allocation = fixedDailyAllocation(config?.value.dailyRetentionTarget) ?? storedDailyAllocation(previousPicks);
+    const allocation = fixedDailyAllocation(config?.value.dailyRetentionTarget, config?.value.confirmSecure) ?? storedDailyAllocation(previousPicks);
     const picks = buildDailyPlan(cards,now,Math.random,previousPicks,allocation,timeZone);
     const plan: LocalPlan = {day,createdAt:now.toISOString(),picks};
     const data: SavedStudy = {cards:picks.map(p=>({...byId.get(p.id)!,...p})),learningLanguage:manifest.learningLanguage,
@@ -107,7 +109,8 @@ export async function selectLocalStudy(owner: string, params: URLSearchParams, n
     await writeRecords(owner,[{key:"study:daily",value:data},{key:`plan:${day}`,value:plan}]);
     return data;
   }
-  const eligible = selectStudyCards(cards,filter,orientation,now);
+  const eligible = selectStudyCards(cards,filter,orientation,now,Math.random,
+    config?.value.confirmSecure ? c=>secureCheck(c,timeZone).state !== "learning" : undefined);
   const picks = filter === "random" ? fillRandomSession(eligible,limit) : eligible.slice(0,limit);
   return {cards:picks.map(p=>({...byId.get(p.id)!,...p})),learningLanguage:manifest.learningLanguage};
 }

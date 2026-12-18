@@ -112,3 +112,15 @@ it('restores missing history online and preserves pending offline ratings before
  expect(data?.daily?.resultContext?.historyComplete).toBe(true);
  expect(await readRecord(owner,'review:'+event.eventId)).toBeDefined();
 });
+
+it("uses the synced confirmation trial for a fresh offline day",async()=>{
+ await writeRecord(owner,"query:/api/study-config",{dailyRetentionTarget:80,confirmSecure:true});
+ const cards=Array.from({length:180},(_,i)=>({...card("trial"+i),reviews:i<90
+   ? [{quality:4,reviewedAt:"2026-11-18T08:00:00Z"}]
+   : i<140 ? [{quality:2,reviewedAt:"2026-11-18T08:00:00Z"},{quality:4,reviewedAt:"2026-11-17T08:00:00Z"}] : []}));
+ await writeRecord(owner,"query:/api/decks/a/view",{deck:{id:"a",name:"a",cards},learningLanguage:"es"});
+ const result=await selectLocalStudy(owner,new URLSearchParams("filter=daily"),now);
+ expect(result?.daily?.mix).toEqual({retention:80,practice:40,new:0});
+ expect(result?.daily?.picks?.filter(p=>p.checkState==="provisional")).toHaveLength(80);
+ expect(fetch).not.toHaveBeenCalled();
+});

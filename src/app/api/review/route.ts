@@ -7,6 +7,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { fillRandomSession, scheduleDirection, selectStudyCards, type Orientation, type StudyCandidate } from "@/lib/study-selection";
+import { CHECK_HISTORY, secureCheck } from "@/lib/secure-check";
 import { isRetentionCard } from "@/lib/recall-history";
 import { buildDailyPlan, type DailyPick } from "@/lib/daily-study";
 import { readDailyPlanProgress } from "@/lib/daily-plan-progress";
@@ -46,21 +47,24 @@ export async function GET(request: NextRequest) {
       select: { id:true, front:true, tags:true, createdAt:true, easeFactor:true, interval:true,
         repetitions:true, nextReviewAt:true, recallStates:true,
         deck:{select:{frontLanguageCode:true,backLanguageCode:true}},
-        reviews:{where:{quality:{gt:0}},orderBy:{reviewedAt:"desc"},take:4,select:{quality:true,reviewedAt:true,direction:true}} }
+        reviews:{where:{quality:{gt:0}},orderBy:{reviewedAt:"desc"},take:auth.confirmSecure ? CHECK_HISTORY : 4,select:{quality:true,reviewedAt:true,direction:true}} }
     });
     candidates.push(...batch.filter(c=>tags.every(t=>(c.tags||"").split(",").map(s=>s.trim().toLowerCase()).includes(t))));
     if(batch.length<1000)break;
     cursor=batch.at(-1)!.id;
   }
   const user = await prisma.user.findUnique({where:{id:auth.userId},select:{learningLanguage:true,reminderTimezone:true}});
-  let eligible = selectStudyCards(candidates,filter,orientation,now);
+  let timeZone=user?.reminderTimezone || "UTC";
+  let day: string;
+  try { day=toLocalDateKey(now,timeZone); }
+  catch { timeZone="UTC"; day=toLocalDateKey(now,timeZone); }
+  const retained = auth.confirmSecure
+    ? (card: StudyCandidate) => secureCheck(card,timeZone).state !== "learning"
+    : isRetentionCard;
+  let eligible = selectStudyCards(candidates,filter,orientation,now,Math.random,retained);
   let selected = filter === "random" ? fillRandomSession(eligible,limit) : eligible.slice(offset,offset+limit);
   let daily = null;
   if (filter === "daily") {
-    let timeZone=user?.reminderTimezone || "UTC";
-    let day: string;
-    try { day=toLocalDateKey(now,timeZone); }
-    catch { timeZone="UTC"; day=toLocalDateKey(now,timeZone); }
     const key={userId_day:{userId:auth.userId,day}};
     let plan=await prisma.dailyStudyPlan.findUnique({where:key});
     if (!plan && candidates.length) {
@@ -68,7 +72,7 @@ export async function GET(request: NextRequest) {
         where: { userId: auth.userId, day: { lt: day } }, orderBy: { day: "desc" }, select: { picks: true },
       });
       const previousPicks = (previous?.picks ?? []) as unknown as DailyPick[];
-      const allocation = fixedDailyAllocation(auth.dailyRetentionTarget) ?? await readDailyAllocation(auth.userId,day,previousPicks,new Set(candidates.map(c => c.id)),now);
+      const allocation = fixedDailyAllocation(auth.dailyRetentionTarget, auth.confirmSecure) ?? await readDailyAllocation(auth.userId,day,previousPicks,new Set(candidates.map(c => c.id)),now);
       plan=await prisma.dailyStudyPlan.upsert({where:key,update:{},create:{
         userId:auth.userId,day,picks:buildDailyPlan(candidates,now,Math.random,previousPicks,allocation,timeZone) as unknown as Prisma.InputJsonValue,
       }});
@@ -78,7 +82,8 @@ export async function GET(request: NextRequest) {
     const { picks }=progress;
     selected=progress.remaining;
     eligible=selected;
-    daily={startedAt:plan?.createdAt.toISOString(),day,picks,pool:{retention:candidates.filter(isRetentionCard).length,learning:candidates.filter(c=>!isRetentionCard(c)&&(c.reviews.length>0||c.recallStates.length>0)).length,new:candidates.filter(c=>!c.reviews.length&&!c.recallStates.length).length},timingKey:plan ? createHash("sha256").update(`${auth.userId}:${day}:${plan.createdAt.toISOString()}${picks[0]?.planRevision ?? ""}`).digest("hex").slice(0,32) : undefined,completed:progress.completed,total:progress.total,ratings:progress.ratings,
+    const retentionCount = candidates.filter(retained).length;
+    daily={startedAt:plan?.createdAt.toISOString(),day,picks,pool:{retention:retentionCount,learning:candidates.filter(c=>c.reviews.length>0||c.recallStates.length>0).length-retentionCount,new:candidates.filter(c=>!c.reviews.length&&!c.recallStates.length).length},timingKey:plan ? createHash("sha256").update(`${auth.userId}:${day}:${plan.createdAt.toISOString()}${picks[0]?.planRevision ?? ""}`).digest("hex").slice(0,32) : undefined,completed:progress.completed,total:progress.total,ratings:progress.ratings,
       mix:{practice:picks.filter(p=>p.group==="practice").length,retention:picks.filter(p=>p.group==="retention").length,new:picks.filter(p=>p.group==="new").length}};
   }
   const cards = selected.length ? await prisma.card.findMany({where:{...where,id:{in:[...new Set(selected.map(c=>c.id))]}},include:{deck:{select:{id:true,name:true,emoji:true,frontVoice:true,backVoice:true,frontLanguageCode:true,backLanguageCode:true}}}}) : [];
