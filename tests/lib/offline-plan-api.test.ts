@@ -32,3 +32,10 @@ describe("offline selection sync",()=>{
   m.auth.mockResolvedValue({error:new Response(null,{status:401})});expect((await POST(req(body()))).status).toBe(401);expect(m.plan).not.toHaveBeenCalled();
  });
 });
+
+it("preserves the confirmation baseline when an offline plan syncs",async()=>{
+ const trial={...pick,group:"retention",checkState:"provisional",dailyAllocation:{
+   version:1,reason:"fixed",retentionTarget:80,confirmSecure:true,assessedThroughDay:null}};
+ expect((await POST(req({...body(),picks:[trial]}))).status).toBe(200);
+ expect(m.plan.mock.calls[0][0].create.picks).toEqual([trial]);
+});

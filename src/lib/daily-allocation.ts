@@ -9,6 +9,7 @@ export const MAX_DAILY_RETENTION = 80;
  * Always read the raw stored picks, including a subsequently deleted card. */
 export type DailyAllocation = {
   version: 1;
+  confirmSecure?: boolean;
   retentionTarget: number;
   assessedThroughDay: string | null;
   reason: "starting" | "collecting" | "strong-recall" | "weak-recall" | "steady" | "fixed";
@@ -22,10 +23,10 @@ export function initialDailyAllocation(): DailyAllocation {
 }
 
 /** An explicit account preference takes precedence over adaptive history. */
-export function fixedDailyAllocation(target: unknown): DailyAllocation | undefined {
+export function fixedDailyAllocation(target: unknown, confirmSecure = false): DailyAllocation | undefined {
   if (typeof target !== "number" || !Number.isInteger(target) ||
       target < MIN_DAILY_RETENTION || target > MAX_DAILY_RETENTION) return undefined;
-  return {version: 1, retentionTarget: target, assessedThroughDay: null, reason: "fixed"};
+  return {version: 1, retentionTarget: target, assessedThroughDay: null, reason: "fixed", ...(confirmSecure ? {confirmSecure:true} : {})};
 }
 
 export function storedDailyAllocation(picks: DailyPick[]): DailyAllocation | undefined {

@@ -63,9 +63,9 @@ function directionInfo(card: StudyCandidate, direction: Direction, now: Date) {
 }
 
 export function selectStudyCards(cards: StudyCandidate[], filter: string, orientation: Orientation,
-  now = new Date(), random: () => number = Math.random): StudyPick[] {
+  now = new Date(), random: () => number = Math.random, retained: (card: StudyCandidate) => boolean = isRetentionCard): StudyPick[] {
   const candidates = cards.map(card => {
-    if (filter === "mastery" && isRetentionCard(card)) return null;
+    if (filter === "mastery" && retained(card)) return null;
     let choices = (orientation === "front" || orientation === "back" ? [orientation] : ["front", "back"])
       .map(d => directionInfo(card, d as Direction, now));
     if (filter === "due") choices = choices.filter(c => c.due);

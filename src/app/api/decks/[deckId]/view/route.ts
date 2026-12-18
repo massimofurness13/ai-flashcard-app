@@ -1,3 +1,4 @@
+import { CHECK_HISTORY } from "@/lib/secure-check";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 import { isProUser, canViewAiImages } from "@/lib/subscription";
@@ -10,7 +11,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ dec
   const deck = await prisma.deck.findUnique({
     where: { id: deckId, userId },
     include: {
-      cards: { orderBy: { position: "asc" }, include: { recallStates: true, reviews: { where: { quality: { gt: 0 } }, orderBy: { reviewedAt: "desc" }, take: 4, select: { id: true, direction: true, quality: true, reviewedAt: true } } } },
+      cards: { orderBy: { position: "asc" }, include: { recallStates: true, reviews: { where: { quality: { gt: 0 } }, orderBy: { reviewedAt: "desc" }, take: auth.confirmSecure ? CHECK_HISTORY : 4, select: { id: true, direction: true, quality: true, reviewedAt: true } } } },
       folder: true,
       _count: { select: { cards: true } },
     },

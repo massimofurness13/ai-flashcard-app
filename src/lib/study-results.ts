@@ -27,6 +27,17 @@ export function dailyResults(
   const result: DailyResults = { completed: progress.completed, total: progress.total, promoted: 0, returnedToLearning: 0, retentionSecure: 0, retentionReviewed: 0 };
   for (const pick of picks) {
     if (unreviewed.has(pick.id)) continue;
+    if (pick.checkState) {
+      const grade = ordered.find(l => l.cardId === pick.id && l.direction === pick.studyDirection && l.quality > 0)!.quality;
+      if (pick.checkState !== "learning") {
+        result.retentionReviewed++;
+        if (grade >= 3) {
+          result.retentionSecure++;
+          if (pick.checkState === "provisional") result.promoted++;
+        } else if (grade === 1 || pick.checkState !== "confirmed") result.returnedToLearning++;
+      }
+      continue;
+    }
     const baseline = byId.get(pick.id);
     const recallStates = baseline?.recallStates ?? [];
     const prior = baseline?.reviews.length ? baseline.reviews : recallStates.map(r=>({quality:r.lastQuality,reviewedAt:r.lastReviewedAt}));
