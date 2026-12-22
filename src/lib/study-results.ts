@@ -6,7 +6,9 @@ export type ResultLog = Grade & { cardId: string; direction: string | null };
 export interface DailyResults {
   completed: number;
   total: number;
+  /** On confirmation plans this is the number of successful provisional checks. */
   promoted: number;
+  confirmation?: { newCards: number; awaitingRecheck: number };
   returnedToLearning: number;
   retentionSecure: number;
   retentionReviewed: number;
@@ -25,11 +27,17 @@ export function dailyResults(
   const unreviewed = new Set(progress.remaining.map(p => p.id));
   const byId = new Map(before.map(c => [c.id, c]));
   const result: DailyResults = { completed: progress.completed, total: progress.total, promoted: 0, returnedToLearning: 0, retentionSecure: 0, retentionReviewed: 0 };
+  if (picks.some(p => p.checkState)) {
+    result.confirmation = { newCards: 0, awaitingRecheck: 0 };
+  }
   for (const pick of picks) {
     if (unreviewed.has(pick.id)) continue;
-    if (pick.checkState) {
+    if (pick.checkState && result.confirmation) {
       const grade = ordered.find(l => l.cardId === pick.id && l.direction === pick.studyDirection && l.quality > 0)!.quality;
-      if (pick.checkState !== "learning") {
+      if (pick.checkState === "learning") {
+        if (pick.group === "new") result.confirmation.newCards++;
+        if (grade >= 3) result.confirmation.awaitingRecheck++;
+      } else {
         result.retentionReviewed++;
         if (grade >= 3) {
           result.retentionSecure++;

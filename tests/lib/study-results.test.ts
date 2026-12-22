@@ -22,3 +22,26 @@ describe("daily outcomes from real saved grades",()=>{
   expect(dailyResults([pick("a")],[history("a",[5])],[log("a",4)]).promoted).toBe(0);
  });
 });
+
+it("separates confirmations from first successes, actual introductions and lapses",()=>{
+ const picks:DailyPick[]=[];
+ const logs:ResultLog[]=[];
+ const add=(state:DailyPick["checkState"],grade:number,number:number,group:DailyPick["group"]="retention")=>{
+  for(let i=0;i<number;i++){
+   const id=String(picks.length);
+   picks.push({...pick(id),checkState:state,group});
+   logs.push(log(id,grade));
+  }
+ };
+ add("provisional",4,47);add("provisional",2,15);
+ add("confirmed",4,13);add("confirmed",2,1);
+ add("retry",4,3);add("retry",2,1);
+ add("learning",4,22,"practice");add("learning",2,18,"practice");
+ expect(dailyResults(picks,[],logs)).toEqual({completed:120,total:120,
+   confirmation:{newCards:0,awaitingRecheck:22},promoted:47,returnedToLearning:16,
+   retentionReviewed:80,retentionSecure:63});
+ add("learning",4,1,"new");add("learning",2,2,"new");
+ logs.pop(); // One new card was not rated.
+ logs.push(log("120",2,0),log("121",4,2,"back"));
+ expect(dailyResults(picks,[],logs).confirmation).toEqual({newCards:2,awaitingRecheck:23});
+});
