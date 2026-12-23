@@ -72,7 +72,7 @@ it("returns the same first-study rates across all three chart periods", async ()
   ];
   for (const days of [7, 30, 365]) {
     const result = await (await get(`period=${days}`)).json();
-    expect(result.pace).toEqual({ today: 1, weekAverage: 2/7, monthAverage: 3/30 });
+    expect(result.pace).toEqual({ today: 1, weekAverage: 2/7, monthAverage: 3/30, sinceSeptemberAverage: 3/36 });
   }
   expect(mock.reviews).toHaveBeenCalledWith(expect.objectContaining({
     where: { card: { deck: { userId: "test_user" } } },
