@@ -124,3 +124,15 @@ it("uses the synced confirmation trial for a fresh offline day",async()=>{
  expect(result?.daily?.picks?.filter(p=>p.checkState==="provisional")).toHaveLength(80);
  expect(fetch).not.toHaveBeenCalled();
 });
+
+it("counts the first offline rating in Stats and reverses it on undo", async () => {
+  const savedAt = Date.now() - 1000;
+  const zero = { today: 0, weekAverage: 0, monthAverage: 0 };
+  const data = { learning: { zone: "UTC", attempts: { a1: [] } }, pace: zero };
+  await queueReview("a1", 4, "back");
+  const first = await queueReview("b1", 1, "front");
+  const read = () => projectLocalProgress(owner, "/api/stats?period=30", data, savedAt, new Date(first.reviewedAt));
+  expect((await read()).pace).toEqual({ today: 1, weekAverage: 1/7, monthAverage: 1/30 });
+  await queueUndo(first);
+  expect((await read()).pace).toEqual(zero);
+});

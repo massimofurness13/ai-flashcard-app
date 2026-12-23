@@ -7,7 +7,7 @@ vi.mock("@/lib/db", () => ({ prisma: {
   user: { findUnique: mock.user }, reviewLog: { findMany: mock.reviews },
 } }));
 import { GET } from "@/app/api/stats/route";
-let reviews: { reviewedAt: Date; quality: number }[];
+let reviews: { cardId?: string; reviewedAt: Date; quality: number }[];
 const get = (query = "period=7") => GET(new NextRequest(`https://huella.test/api/stats?${query}`));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -60,4 +60,22 @@ describe("statistics calendar boundaries", () => {
   it.each(["period=0", "period=366", "period=NaN", "period=-1", "period=7.5", "period=7&tz=invalid"])("rejects invalid calendar query %s", async query => {
     expect((await get(query)).status).toBe(400);
   });
+});
+
+it("returns the same first-study rates across all three chart periods", async () => {
+  reviews = [
+    { cardId: "old", reviewedAt: new Date("2025-04-01T12:00Z"), quality: 4 },
+    { cardId: "old", reviewedAt: new Date("2026-10-06T08:00Z"), quality: 4 },
+    { cardId: "lastMonth", reviewedAt: new Date("2026-09-20T08:00Z"), quality: 3 },
+    { cardId: "yesterday", reviewedAt: new Date("2026-10-06T05:59Z"), quality: 3 },
+    { cardId: "today", reviewedAt: new Date("2026-10-06T06:00Z"), quality: 1 },
+  ];
+  for (const days of [7, 30, 365]) {
+    const result = await (await get(`period=${days}`)).json();
+    expect(result.pace).toEqual({ today: 1, weekAverage: 2/7, monthAverage: 3/30 });
+  }
+  expect(mock.reviews).toHaveBeenCalledWith(expect.objectContaining({
+    where: { card: { deck: { userId: "test_user" } } },
+    select: { cardId: true, quality: true, reviewedAt: true },
+  }));
 });
