@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { learningSnapshot, learningPace } from "@/lib/learning-pace";
 import { directionalDueWhere } from "@/lib/recall-query";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
@@ -119,8 +120,7 @@ export async function GET(request: NextRequest) {
     totalCards,
     cardsDueToday,
     allDecks,
-    // Lifetime review logs — two tiny fields per row, used for Active Days,
-    // Best Day, Success Rate, Total Reviews. 20k rows at ~20 bytes = tolerable.
+    // Share the owner-scoped history with the learning pace calculation.
     lifetimeReviews,
     user,
   ] = await Promise.all([
@@ -141,7 +141,7 @@ export async function GET(request: NextRequest) {
     }),
     prisma.reviewLog.findMany({
       where: { card: { deck: { userId: auth.userId } } },
-      select: { reviewedAt: true, quality: true },
+      select: { cardId: true, reviewedAt: true, quality: true },
     }),
     prisma.user.findUnique({
       where: { id: auth.userId },
@@ -312,7 +312,10 @@ export async function GET(request: NextRequest) {
     monthCursor = shiftDateKey(monthCursor, 1);
   }
 
+  const learning = learningSnapshot(lifetimeReviews, tz, now);
   return NextResponse.json({
+    learning,
+    pace: learningPace(learning, now),
     totalCards,
     cardsDueToday,
     cardsReviewedInPeriod: reviewsInPeriod.length,

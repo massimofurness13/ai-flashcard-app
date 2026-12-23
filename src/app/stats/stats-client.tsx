@@ -6,6 +6,8 @@ import { ActivityHeatmap } from "@/components/stats/activity-heatmap";
 import { RecentActivity } from "@/components/stats/recent-activity";
 import { GradeHistogram } from "@/components/stats/grade-histogram";
 import { CalendarMonth } from "@/components/stats/calendar-month";
+import { LearningRate } from "@/components/stats/learning-rate";
+import type { LearningPace } from "@/lib/learning-pace";
 import { MetricTile } from "@/components/stats/metric-tile";
 import { TodayRing } from "@/components/stats/today-ring";
 import { StreakHero } from "@/components/stats/streak-hero";
@@ -28,6 +30,7 @@ interface DailyCount {
 }
 
 interface Stats {
+  pace?: LearningPace;
   totalCards: number;
   cardsDueToday: number;
   cardsReviewedInPeriod: number;
@@ -156,6 +159,8 @@ export function StatsClient() {
           />
         </div>
       </div>
+
+      {stats.pace && <LearningRate pace={stats.pace} />}
 
       {/* ── Six metric tiles ───────────────────────────────────── */}
       <div className="grid grid-cols-2 min-[360px]:grid-cols-3 gap-2 lg:grid-cols-6">

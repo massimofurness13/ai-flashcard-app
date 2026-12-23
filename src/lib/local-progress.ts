@@ -1,3 +1,4 @@
+import { learningPace, type LearningSnapshot } from "./learning-pace";
 import { listRecords, readRecord } from "./device-db";
 import type { DailyStudySummary } from "./daily-study";
 import { dailyRevisionToLoad, readOfflineStudy } from "./offline-study";
@@ -11,12 +12,14 @@ export async function projectLocalProgress<T>(owner:string,url:string,value:T,sa
   const data=structuredClone(value) as Record<string,unknown>;
   const tz=manifest?.timeZone || (data.reviewTimeZone as string) || "UTC";
   let today:string;try{today=toLocalDateKey(now,tz);}catch{today=toLocalDateKey(now,"UTC");}
+  const attempts: {cardId:string;reviewedAt:Date;quality:number;undo:boolean}[] = [];
   const changes=new Map<string,number>();
   for(const item of await listRecords(owner,"local-review:")) {
     if(item.savedAt<savedAt)continue;
     const r=item.value as PendingReview;
     if(r.quality<=0)continue;
     let day:string;try{day=toLocalDateKey(new Date(r.reviewedAt),tz);}catch{continue;}
+    if(data.learning) attempts.push({cardId:r.cardId,reviewedAt:new Date(r.reviewedAt),quality:r.quality,undo:r.operation==="undo"});
     changes.set(day,(changes.get(day)||0)+(r.operation==="undo"?-1:1));
   }
   const baseDay=typeof data.reviewDay==="string"?data.reviewDay:toLocalDateKey(new Date(savedAt),tz);
@@ -31,6 +34,7 @@ export async function projectLocalProgress<T>(owner:string,url:string,value:T,sa
       data.dailyStudy={planRevision:saved.data.daily.picks?.[0]?.planRevision,day:today,timeZone:tz,total:saved.data.daily.total,completed:snapshot?Math.min(saved.data.daily.total,snapshot.currentIndex+(snapshot.progressOffset??0)):saved.data.daily.completed};
     }
   } else {
+    if(data.learning) data.pace=learningPace(data.learning as LearningSnapshot,now,attempts);
     data.goalHitToday=Number(data.cardsReviewedToday)>=Number(data.dailyGoal);
     data.totalReviews=Math.max(0,Number(data.totalReviews||0)+[...changes.values()].reduce((a,b)=>a+b,0));
     for(const key of ["dailyCounts","heatmapData","calendarMonth"]) {
