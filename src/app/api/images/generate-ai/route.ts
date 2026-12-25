@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { InvalidGeneratedImageError } from "@/lib/image-integrity";
 import { requireAuth } from "@/lib/auth";
 import {
   generateAndUploadImage,
@@ -67,15 +68,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const message = error instanceof Error ? error.message : "Image generation failed";
-
-    if (message.includes("FAL_KEY")) {
-      return NextResponse.json(
-        { error: "Image generation API key not configured" },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({ error: message }, { status: 500 });
+    const message = error instanceof InvalidGeneratedImageError
+      ? "Neither picture passed the quality check."
+      : "We couldn’t finish this picture.";
+    return NextResponse.json(
+      { error: `${message} Your credit was returned.` },
+      { status: 500 }
+    );
   }
 }
