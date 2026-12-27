@@ -14,29 +14,23 @@ type Tier = "premium";
 interface AiImageGeneratorProps {
   front: string;
   back: string;
-  /** Kept in the API for callers that already pass it (the
-   *  flashcard-form's "Replace with AI" panel). Currently unused
-   *  internally — the recommend-Premium copy reads the same on the
-   *  empty + replace states. */
-  currentImageUrl?: string;
-  /** Fires when generation succeeds. Receives the new URL and the
-   *  tier that produced it so the parent can persist both — the tier
-   *  is what the feedback-for-regen flow reads to regenerate at the
-   *  same quality level. */
+  onChoosePhoto: () => void;
+  uploading: boolean;
+  onError: (message: string) => void;
   onImageGenerated: (url: string, tier: Tier) => void;
   onPendingChange: (pending: boolean) => void;
-  /** Legacy prop — no longer used for gating */
-  isPro?: boolean;
 }
 
 export function AiImageGenerator({
   front,
   back,
+  onChoosePhoto,
+  uploading,
+  onError: setError,
   onImageGenerated,
   onPendingChange,
 }: AiImageGeneratorProps) {
   const [generatingTier, setGeneratingTier] = useState<Tier | null>(null);
-  const [error, setError] = useState("");
   const [quotaDialogOpen, setQuotaDialogOpen] = useState(false);
   const [quotaState, setQuotaState] = useState<QuotaState | null>(null);
 
@@ -88,30 +82,42 @@ export function AiImageGenerator({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-1 min-[350px]:grid-cols-2 gap-2">
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          className="h-11 px-2 text-sm"
+          disabled={generatingTier !== null || uploading}
+          onClick={onChoosePhoto}
+        >
+          <svg aria-hidden="true" className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.7}>
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="9" cy="9" r="2" />
+            <path d="m3 18 5-5 3 3 5-6 5 6" />
+          </svg>
+          {uploading ? "Uploading…" : "Choose photo"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 px-2 text-sm"
           onClick={() => handleGenerate("premium")}
-          disabled={generatingTier !== null || !front.trim()}
+          disabled={generatingTier !== null || uploading || !front.trim()}
         >
           {generatingTier === "premium" ? (
             <span className="flex items-center gap-2">
               <Spinner />
-              Generating Premium…
+              Generating…
             </span>
           ) : (
             <span className="flex items-center gap-2">
-              <span>🎨</span>
+              <span aria-hidden="true" className="hidden min-[390px]:inline">🎨</span>
               <span>Premium · 1 credit</span>
             </span>
           )}
         </Button>
       </div>
       <CreditBalance />
-
-      {error && <p className="text-sm text-destructive">{error}</p>}
 
       <QuotaExceededDialog
         open={quotaDialogOpen}

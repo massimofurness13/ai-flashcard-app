@@ -30,7 +30,8 @@ export async function nativeFetch(input:RequestInfo|URL,init?:RequestInit):Promi
  }
  // Capacitor on iOS uses connectTimeout for the entire URLRequest when both are supplied.
  const imageGeneration = ["/api/images/generate-ai", "/api/images/feedback"].includes(url.pathname);
- const result=await withAbort(CapacitorHttp.request({url:url.href,method:request.method,headers,data,dataType:"file",responseType:"arraybuffer",connectTimeout:imageGeneration?180000:15000,readTimeout:imageGeneration||url.pathname==="/api/generate"?180000:30000,disableRedirects:true}),request.signal);
+ const upload = url.pathname === "/api/images/upload";
+ const result=await withAbort(CapacitorHttp.request({url:url.href,method:request.method,headers,data,dataType:"file",responseType:"arraybuffer",connectTimeout:imageGeneration?180000:upload?60000:15000,readTimeout:upload?60000:imageGeneration||url.pathname==="/api/generate"?180000:30000,disableRedirects:true}),request.signal);
  if(request.signal.aborted)throw new DOMException("Cancelled","AbortError");
  const responseHeaders=new Headers(result.headers);
  const body=responseHeaders.get("content-type")?.includes("application/json")?JSON.stringify(result.data):Uint8Array.from(atob(result.data||""),c=>c.charCodeAt(0));
@@ -72,7 +73,10 @@ export function installApiTransport(token:()=>Promise<{accessToken:string;userId
    const saved=await cachedApi(path);if(saved!==undefined)return Response.json(saved);
   }
   const options=input instanceof Request?{method:input.method,body:["GET","HEAD"].includes(input.method)?undefined:await input.text(),signal:input.signal,...init}:{...init};
-  if(method!=="GET" && url.pathname!=="/api/images/generate-ai" && url.pathname.startsWith("/api/images/")){
+  // Standalone uploads and generation create a file without touching a card.
+  // The subsequent card save still goes through the ordered edit queue.
+  const standaloneImage = ["/api/images/generate-ai", "/api/images/upload"].includes(url.pathname);
+  if(method!=="GET" && !standaloneImage && url.pathname.startsWith("/api/images/")){
    await flushMutations(body=>remote("/api/offline/mutations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
    const owner=readDeviceIdentity(localStorage)?.id;
    if(owner && (await pendingMutations(owner)).length)return Response.json({error:"Your changes are saved on this iPhone. Connect and finish syncing them before this operation can sync."},{status:503});

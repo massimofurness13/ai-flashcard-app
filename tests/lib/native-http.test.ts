@@ -26,3 +26,17 @@ describe('native request deadlines',()=>{
   expect(await (await nativeFetch('https://storage.invalid/test')).json()).toEqual({cards:[]});
  });
 });
+
+it("keeps the photo and multipart boundary intact across the native upload bridge", async () => {
+  const data = new FormData();
+  const bytes = new Uint8Array([0, 15, 128, 255]);
+  data.append("file", new File([bytes], "photo.png", {type: "image/png"}));
+  bridge.request.mockResolvedValue({status: 200, headers: {"content-type": "application/json"}, data: {url:"saved"}});
+  await nativeFetch("https://storage.invalid/api/images/upload", {method: "POST", body: data});
+  const request = bridge.request.mock.calls[0][0];
+  expect(request).toMatchObject({dataType:"file", connectTimeout:60000, readTimeout:60000});
+  const decoded = await new Response(Buffer.from(request.data, "base64"), {headers:request.headers}).formData();
+  const file = decoded.get("file") as File;
+  expect(file.name).toBe("photo.png");
+  expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+});
