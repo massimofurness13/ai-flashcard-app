@@ -30,7 +30,7 @@ interface FlashcardFormProps {
   };
 }
 
-export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFormProps) {
+export function FlashcardForm({ deckId, mode, initialData }: FlashcardFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Where to go after save/delete. The study session passes its own URL
@@ -49,16 +49,16 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
   const [back, setBack] = useState(initialData?.back || "");
   const [hint, setHint] = useState(initialData?.hint || "");
   const [tags, setTags] = useState(initialData?.tags || "");
-  const [imageUrl, setImageUrl] = useState(initialData?.imageUrl || "");
-  // Tracks which AI tier produced the current image. Persisted on
-  // save so the feedback-for-regen flow can regenerate at the same
-  // quality. Null when the image came from upload, not AI.
-  const [imageTier, setImageTier] = useState<string | null>(
-    initialData?.imageTier ?? null
-  );
+  // Follow the pack's background refresh until the learner actually changes the
+  // photo. An explicit removal is a draft with a null URL, distinct from no edit.
+  const [imageEdit, setImageEdit] = useState<{
+    imageUrl: string | null;
+    imageTier: string | null;
+  } | null>(null);
+  const { imageUrl, imageTier } = imageEdit ?? initialData ?? {};
+  const [imageError, setImageError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [generatedPreview, setGeneratedPreview] = useState(false);
   const imagePending = generating || uploading;
   const [saving, setSaving] = useState(false);
   // Visible save outcome — replaces the silent failure mode where a
@@ -69,7 +69,8 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || imagePending || saving) return;
+    setImageError("");
 
     setUploading(true);
     const formData = new FormData();
@@ -82,18 +83,16 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
       });
       const data = await res.json();
       if (res.ok && data.url) {
-        setImageUrl(data.url);
-        // Uploaded images aren't AI-tier'd; clear so the feedback
-        // flow doesn't try to "regenerate" something the user uploaded.
-        setImageTier(null);
+        setImageEdit({ imageUrl: data.url, imageTier: null });
       } else {
-        alert(data.error || "Upload failed");
+        setImageError(data.error || "Photo upload failed. Please try again.");
       }
     } catch {
-      alert("Upload failed");
+      setImageError("Couldn’t upload this photo. Check your connection and try again.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
-    setUploading(false);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -120,8 +119,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
           back: back.trim(),
           hint: hint.trim() || null,
           tags: tags.trim() || null,
-          imageUrl: imageUrl || null,
-          imageTier: imageUrl ? imageTier : null,
+          ...imageEdit,
         }),
       });
 
@@ -143,12 +141,14 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
       // the correction already showing — and their progress intact.
       // No-op when there's no snapshot (normal deck-view edits).
       if (mode === "edit" && initialData?.id) {
+        const saved = await res.json().catch(() => null);
         patchStudyResumeCard(initialData.id, {
           front: front.trim(),
           back: back.trim(),
           hint: hint.trim() || null,
-          imageUrl: imageUrl || null,
-          imageTier: imageUrl ? imageTier : null,
+          ...(saved && typeof saved === "object" && "imageUrl" in saved
+            ? { imageUrl: saved.imageUrl, imageTier: saved.imageTier ?? null }
+            : imageEdit),
         });
       }
 
@@ -158,7 +158,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
       // current page; the actual reload happens on the destination.
       setSavedConfirm(true);
       invalidateDeviceQueries();
-    router.refresh();
+      router.refresh();
       router.push(returnTo ?? `/decks/${deckId}`);
     } catch {
       setSaveError("Network error. Please try again.");
@@ -190,12 +190,12 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
       if (returnTo && mode === "edit" && initialData?.id) {
         removeStudyResumeCard(initialData.id);
         invalidateDeviceQueries();
-    router.refresh();
+        router.refresh();
         router.push(returnTo);
         return;
       }
       invalidateDeviceQueries();
-    router.refresh();
+      router.refresh();
       router.push(`/decks/${deckId}`);
     } catch {
       setSaveError("Network error. Please try again.");
@@ -234,112 +234,49 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
 
       <TagChipInput value={tags} onChange={setTags} />
 
-      {/* Card image. Three states:
-       *   - imageUrl set → preview + remove + Quick/Premium regen
-       *   - imageUrl empty + uploading → spinner inside upload tile
-       *   - imageUrl empty → upload tile + Quick/Premium generate
-       *
-       * Crucially the regen buttons are now visible in BOTH the
-       * has-image and empty states. Previously they were only shown
-       * when the card had no image, so a user with a generated image
-       * had no way to ask for a different one without first removing
-       * what they had. */}
-      <fieldset disabled={saving || uploading}>
-        <legend className="text-sm font-medium mb-2 block">
-          Card Image (optional)
-        </legend>
-
-        {imageUrl ? (
-          <div className="space-y-3">
-            <div className="relative inline-block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <DeviceImage
-                previewOnline={generatedPreview}
-                src={imageUrl}
-                alt="Card image"
-                className="w-40 h-40 object-cover rounded-lg border border-border"
-              />
-              <button
-                type="button"
-                disabled={generating || saving}
-                onClick={() => {
-                  setImageUrl("");
-                  setImageTier(null);
-                  setGeneratedPreview(false);
-                }}
-                className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold hover:opacity-80"
-                aria-label="Remove image"
-              >
-                X
-              </button>
-              {/* Feedback button only when (a) the card has a saved
-               *  ID and (b) the current image came from AI. Uploads
-               *  have no tier and no concept to "regenerate" against. */}
-              {mode === "edit" && initialData?.id && imageTier && !generating && (
-                <ImageFeedbackButton
-                  cardId={initialData.id}
-                  onImageRegenerated={(url, tier) => {
-                    setImageUrl(url);
-                    setImageTier(tier);
-                  }}
-                />
-              )}
-            </div>
-            <div className="rounded-lg border border-dashed border-border bg-muted/30 p-3 space-y-2">
-              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                Replace with AI
-              </p>
-              {/* AiImageGenerator already handles its own quota dialog
-               * + tier picker; just feed it the current text + a
-               * callback that swaps the imageUrl in place. */}
-              <AiImageGenerator
-                onPendingChange={setGenerating}
-                front={front}
-                back={back}
-                currentImageUrl={imageUrl}
-                onImageGenerated={(url, tier) => {
-                  setImageUrl(url);
-                  setImageTier(tier);
-                  setGeneratedPreview(true);
-                }}
-                isPro={isPro}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="flex gap-3 items-start">
-            <div
-              onClick={() => { if (!imagePending && !saving) fileInputRef.current?.click(); }}
-              className="w-40 h-40 border-2 border-dashed border-border rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 hover:bg-accent/50 transition-colors"
+      <fieldset className="min-w-0 space-y-3" disabled={saving || uploading}>
+        <legend className="text-sm font-medium mb-2">Card image (optional)</legend>
+        {imageUrl && (
+          <div className="relative mx-auto w-32">
+            <DeviceImage
+              previewOnline={!!imageEdit}
+              src={imageUrl}
+              alt="Card image"
+              className="w-32 h-32 object-contain rounded-lg border border-border"
+            />
+            <button
+              type="button"
+              disabled={imagePending || saving}
+              onClick={() => {
+                setImageEdit({ imageUrl: null, imageTier: null });
+                setImageError("");
+              }}
+              className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full w-8 h-8 flex items-center justify-center text-lg hover:opacity-80"
+              aria-label="Remove image"
             >
-              {uploading ? (
-                <span className="text-sm text-muted-foreground">Uploading...</span>
-              ) : (
-                <>
-                  <svg className="h-8 w-8 text-muted-foreground mb-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A2.25 2.25 0 0022.5 18.75V5.25A2.25 2.25 0 0020.25 3H3.75A2.25 2.25 0 001.5 5.25v13.5A2.25 2.25 0 003.75 21z" />
-                  </svg>
-                  <span className="text-xs text-muted-foreground">Click to upload</span>
-                  <span className="text-xs text-muted-foreground">Max 5MB</span>
-                </>
-              )}
-            </div>
-            <div className="flex flex-col gap-2 pt-1">
-              <span className="text-xs text-muted-foreground">or</span>
-              <AiImageGenerator
-                onPendingChange={setGenerating}
-                front={front}
-                back={back}
-                onImageGenerated={(url, tier) => {
-                  setImageUrl(url);
-                  setImageTier(tier);
-                  setGeneratedPreview(true);
+              ×
+            </button>
+            {mode === "edit" && initialData?.id && imageTier && !imagePending && !imageEdit && (
+              <ImageFeedbackButton
+                cardId={initialData.id}
+                onImageRegenerated={(url, tier) => {
+                  setImageEdit({ imageUrl: url, imageTier: tier });
+                  setImageError("");
                 }}
-                isPro={isPro}
               />
-            </div>
+            )}
           </div>
         )}
+        <AiImageGenerator
+          front={front}
+          back={back}
+          uploading={uploading}
+          onChoosePhoto={() => fileInputRef.current?.click()}
+          onPendingChange={setGenerating}
+          onError={setImageError}
+          onImageGenerated={(url, tier) => setImageEdit({ imageUrl: url, imageTier: tier })}
+        />
+        {imageError && <p role="alert" className="text-sm text-destructive">{imageError}</p>}
         <input
           ref={fileInputRef}
           type="file"
@@ -349,7 +286,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
         />
       </fieldset>
 
-      {generatedPreview && !imagePending && imageUrl && (
+      {imageEdit?.imageUrl && !imagePending && (
         <p role="status" className="text-sm text-muted-foreground">Image ready. {mode === "edit" ? "Save Changes" : "Add Card"} to keep it.</p>
       )}
       {saveError && (
@@ -386,7 +323,7 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
                     back: back.trim(),
                     hint: hint.trim() || null,
                     tags: tags.trim() || null,
-                    imageUrl: imageUrl || null,
+                    ...imageEdit,
                   }),
                 });
                 if (res.ok) {
@@ -394,7 +331,8 @@ export function FlashcardForm({ deckId, mode, isPro, initialData }: FlashcardFor
                   setBack("");
                   setHint("");
                   setTags("");
-                  setImageUrl("");
+                  setImageEdit(null);
+                  setImageError("");
                 } else {
                   setSaveError("Save failed. Please try again.");
                 }

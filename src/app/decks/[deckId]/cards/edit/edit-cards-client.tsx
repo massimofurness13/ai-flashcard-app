@@ -285,11 +285,12 @@ export function EditCardsClient({
       });
       const data = await res.json().catch(() => null);
       if (res.ok && data?.url) {
-        await fetch(`/api/cards/${id}`, {
+        const saved = await fetch(`/api/cards/${id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageUrl: data.url }),
+          body: JSON.stringify({ imageUrl: data.url, imageTier: null }),
         });
+        if (!saved.ok) throw new Error("Photo not saved");
         setCards((prev) =>
           prev.map((c) => (c.id === id ? { ...c, imageUrl: data.url } : c))
         );
@@ -302,7 +303,7 @@ export function EditCardsClient({
     } catch {
       setImageErrors((prev) => ({
         ...prev,
-        [id]: "Network error — image not uploaded.",
+        [id]: "Couldn’t save the photo. Please try again.",
       }));
     }
     setPendingImages((prev) => {
@@ -315,11 +316,15 @@ export function EditCardsClient({
   }
 
   async function clearImage(id: string) {
-    await fetch(`/api/cards/${id}`, {
+    const saved = await fetch(`/api/cards/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imageUrl: null }),
-    });
+      body: JSON.stringify({ imageUrl: null, imageTier: null }),
+    }).catch(() => null);
+    if (!saved?.ok) {
+      setImageErrors(prev => ({ ...prev, [id]: "Couldn’t remove the photo. Please try again." }));
+      return;
+    }
     setCards((prev) =>
       prev.map((c) => (c.id === id ? { ...c, imageUrl: null } : c))
     );
@@ -545,7 +550,7 @@ export function EditCardsClient({
                           className="text-xs"
                           onClick={() => triggerUpload(card.id)}
                         >
-                          Upload
+                          Choose photo
                         </Button>
                         <Button
                           variant="ghost"
@@ -574,7 +579,7 @@ export function EditCardsClient({
                         className="text-xs"
                         onClick={() => triggerUpload(card.id)}
                       >
-                        Upload Image
+                        Choose photo
                       </Button>
                     </div>
                   )}

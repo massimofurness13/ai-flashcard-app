@@ -1446,7 +1446,7 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
                             className="text-xs"
                             onClick={() => triggerUpload(index)}
                           >
-                            Upload
+                            Choose photo
                           </Button>
                           <Button
                             variant="ghost"
@@ -1480,7 +1480,7 @@ export function GenerateClient({ decks, isPro }: GenerateClientProps) {
                           className="text-xs"
                           onClick={() => triggerUpload(index)}
                         >
-                          Upload Image
+                          Choose photo
                         </Button>
                       </div>
                     )}
