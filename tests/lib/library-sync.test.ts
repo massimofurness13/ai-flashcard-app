@@ -18,7 +18,8 @@ describe("automatic whole-library sync",()=>{
   expect(await syncLibrary(owner,vi.fn())).toMatchObject({phase:"ready",packs:2,total:2});
   expect(m.download.mock.calls.map(c=>c[0].deckId)).toEqual(["one","two"]);
   expect((await readRecord(owner,"library:manifest"))?.value).toMatchObject({deckIds:["one","two"],timeZone:"America/Bogota"});
-  expect(await readRecord(owner,"query:/api/stats?period=30")).toBeTruthy();
+  expect(await readRecord(owner,"query:/api/stats?period=7")).toBeTruthy();
+  expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/stats"))).toHaveLength(1);
  });
  it("a failed pack does not prevent other packs being saved or falsely report readiness",async()=>{
   m.download.mockRejectedValueOnce(new Error("file unavailable"));

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { studyHistory } from "@/lib/study-progress";
 import { learningSnapshot, learningPace } from "@/lib/learning-pace";
 import { directionalDueWhere } from "@/lib/recall-query";
 import { prisma } from "@/lib/db";
@@ -314,6 +315,7 @@ export async function GET(request: NextRequest) {
 
   const learning = learningSnapshot(lifetimeReviews, tz, now);
   return NextResponse.json({
+    history: days === 7 ? studyHistory(lifetimeReviews, tz, now) : undefined,
     learning,
     pace: learningPace(learning, now),
     totalCards,

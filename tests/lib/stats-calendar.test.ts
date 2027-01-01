@@ -79,3 +79,14 @@ it("returns the same first-study rates across all three chart periods", async ()
     select: { cardId: true, quality: true, reviewedAt: true },
   }));
 });
+
+it("ships one account-scoped offline history and keeps other responses light", async () => {
+  reviews = [
+    { cardId: "a", reviewedAt: new Date("2026-10-05T08:00Z"), quality: 4 },
+    { cardId: "b", reviewedAt: new Date("2026-10-05T12:00Z"), quality: 0 },
+  ];
+  expect((await (await get()).json()).history).toEqual({
+    zone: "America/El_Salvador", ratings: { a: [[Date.parse("2026-10-05T08:00Z"), 4]] },
+  });
+  expect((await (await get("period=30")).json()).history).toBeUndefined();
+});
