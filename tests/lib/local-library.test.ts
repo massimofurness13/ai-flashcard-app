@@ -136,3 +136,16 @@ it("counts the first offline rating in Stats and reverses it on undo", async () 
   await queueUndo(first);
   expect((await read()).pace).toEqual(zero);
 });
+
+it("keeps an older pending rating visible once across a snapshot and offline undo", async () => {
+  const review = await queueReview("a1", 4, "back");
+  const savedAt = Date.now() + 100;
+  const data = { history: { zone: "Europe/London", ratings: {} as Record<string,[number,number][]> } };
+  const read = async () => (await projectLocalProgress(owner, "/api/stats?period=7", data, savedAt)).history.ratings.a1;
+  expect(await read()).toEqual([[Date.parse(review.reviewedAt),4]]);
+  data.history.ratings.a1 = [[Date.parse(review.reviewedAt),4]];
+  expect(await read()).toHaveLength(1);
+  await queueUndo(review);
+  expect(await read()).toHaveLength(0);
+  expect(data.history.ratings.a1).toHaveLength(1);
+});

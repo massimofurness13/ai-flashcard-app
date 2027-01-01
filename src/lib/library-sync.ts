@@ -1,3 +1,4 @@
+import { progressUrl } from "./study-progress";
 import { toLocalDateKey } from "./timezone";
 import { deviceOwner } from "./device-media";
 import { readRecord, writeRecord, deleteRecord, listRecords } from "./device-db";
@@ -44,7 +45,7 @@ export function syncLibrary(owner: string, report: (status: LibrarySyncStatus)=>
       report({phase:"data",packs:i+1,total:deckIds.length,failures});
     }
     await writeRecord<LibraryManifest>(owner,"library:manifest",{deckIds,timeZone:home.reviewTimeZone || "UTC",learningLanguage:language,syncedAt:Date.now()});
-    for (const url of ["/api/stats?period=7","/api/stats?period=30","/api/stats?period=90","/api/stats?period=365","/api/images/quota","/api/subscription/status","/api/user/tags"]) {
+    for (const url of [progressUrl,"/api/images/quota","/api/subscription/status","/api/user/tags"]) {
       try { await query(url); } catch { await active(); failures++; }
     }
     // Keep an in-progress local sequence intact; a refresh must never reset it.
